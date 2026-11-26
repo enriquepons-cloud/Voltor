@@ -4,6 +4,12 @@ Prototipo en primera persona inspirado en Doom. Está hecho con JavaScript y Thr
 
 La barra inferior tiene paneles de estilo clásico con munición, reserva, vida, escudo, bajas y tiempo de partida (minutos:segundos). El tiempo se detiene al pausar o terminar y vuelve a cero al reiniciar. El retrato central es un dibujo fijo hecho con rectángulos SVG.
 
+## Así se vería Voltor durante una partida
+
+![Vista en primera persona de Voltor con el mobiliario 3D y los indicadores de partida](vista-previa.png)
+
+La captura muestra el aspecto actual del prototipo con los modelos de MS2 y el panel de munición, vida, escudo, bajas y tiempo.
+
 ## Ejecutarlo en Mac
 
 Necesitas Node.js 20 o superior y Chrome de escritorio.
