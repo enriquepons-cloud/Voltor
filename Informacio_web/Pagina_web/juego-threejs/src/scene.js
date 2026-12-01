@@ -36,6 +36,8 @@ function loadModel(path, height, palette) {
           if (palette === 'health' && color.r > color.g * 1.4 && color.r > color.b * 1.4) color.set(0x278b45);
           if (palette === 'shield') color.set(color.r + color.g + color.b > 1.2 ? 0x388bea : 0x123c83);
           if (palette === 'ammo') color.set(0xb08a35);
+          // El GLB del enemigo no trae color: se tiñe para que destaque sobre las paredes grises.
+          if (palette === 'enemy') color.set(0xb0584a);
         }
       });
       model.name = `modelo:${path}`;
@@ -140,7 +142,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
-    modelLoads.push(loadModel('malvat.glb', 1.95).then((model) => {
+    modelLoads.push(loadModel('malvat.glb', 1.95, 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       // La caja de disparo abarca también los brazos y pies del modelo real.
