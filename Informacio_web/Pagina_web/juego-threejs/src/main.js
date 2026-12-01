@@ -165,6 +165,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-playButton.disabled = false;
-playButton.textContent = 'Jugar';
+// El botón se activa cuando los modelos ya han cargado (o han fallado y se usan figuras provisionales).
+// Si tardaran demasiado, se puede jugar igualmente a los 8 segundos.
+const waitForModels = Promise.race([view.modelsReady, new Promise((resolve) => setTimeout(resolve, 8000))]);
+waitForModels.finally(() => {
+  playButton.disabled = false;
+  playButton.textContent = 'Jugar';
+});
 requestAnimationFrame(frame);
