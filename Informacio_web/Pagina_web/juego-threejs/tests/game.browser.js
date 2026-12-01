@@ -208,6 +208,18 @@ test('el disparo muestra una estela y un impacto, se pausa y desaparece al conti
   await expect(page.locator('#ammo')).toHaveText('04');
 });
 
+test('un salto enorme del ratón (fallo conocido de Chrome en Mac) no gira la cámara', async ({ page }) => {
+  await start(page);
+  const yaw = await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 5000, movementY: -5000 }));
+    return game.player.yaw;
+  });
+  expect(yaw).toBe(0);
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { movementX: 100, movementY: 0 })));
+  expect(Math.abs((await state(page)).player.yaw)).toBeGreaterThan(0.1);
+});
+
 test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', async ({ browser }) => {
   const context = await browser.newContext({ deviceScaleFactor: 3, viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();

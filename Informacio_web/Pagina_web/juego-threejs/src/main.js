@@ -63,6 +63,8 @@ document.addEventListener('pointerlockerror', () => {
 });
 document.addEventListener('mousemove', (event) => {
   if (document.pointerLockElement !== canvas || game.status !== 'playing') return;
+  // Chrome en Mac a veces envía un salto enorme al capturar el ratón: se ignora.
+  if (Math.abs(event.movementX) > 300 || Math.abs(event.movementY) > 300) return;
   game.player.yaw -= event.movementX * 0.0022;
   game.player.pitch = Math.max(-1.25, Math.min(1.25, game.player.pitch - event.movementY * 0.0022));
 });
