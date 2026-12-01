@@ -136,6 +136,50 @@ test('si no carga la pistola, las manos y los disparos siguen funcionando', asyn
   expect(await page.evaluate(async () => (await import('/src/main.js')).game.enemies[4].hp)).toBe(1);
 });
 
+test('los GLB tienen tamaño razonable, apoyan en el suelo y el enemigo no es blanco liso', async ({ page }) => {
+  await page.goto('/');
+  const info = await page.evaluate(async () => {
+    const { game, view } = await import('/src/main.js');
+    await view.modelsReady;
+    await view.weaponReady;
+    const enemy = view.scene.getObjectByName(`enemigo:${game.enemies[0].id}`).children[0];
+    const item = (type) => view.scene.getObjectByName(`suministro:${game.pickups.find((entry) => entry.type === type).id}`).children.find((child) => child.name.startsWith('modelo:'));
+    const colors = [];
+    enemy.traverse((part) => { if (part.isMesh) colors.push(part.material.color.getHex()); });
+    // Caja que envuelve todos los vértices del modelo, ya colocados en el mundo.
+    const bounds = (object) => {
+      const min = [Infinity, Infinity, Infinity]; const max = [-Infinity, -Infinity, -Infinity];
+      object.updateWorldMatrix(true, true);
+      object.traverse((part) => {
+        if (!part.isMesh) return;
+        const position = part.geometry.attributes.position;
+        for (let i = 0; i < position.count; i++) {
+          const e = part.matrixWorld.elements; const x = position.getX(i); const y = position.getY(i); const z = position.getZ(i);
+          const world = [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
+          for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], world[k]); max[k] = Math.max(max[k], world[k]); }
+        }
+      });
+      return { min, max };
+    };
+    return {
+      enemy: bounds(enemy), health: bounds(item('health')), ammo: bounds(item('ammo')), shield: bounds(item('shield')),
+      weapon: bounds(view.weapon), colors,
+    };
+  });
+  const finite = (list) => list.every(Number.isFinite);
+  for (const name of ['enemy', 'health', 'ammo', 'shield', 'weapon']) {
+    expect(finite([...info[name].min, ...info[name].max]), name).toBe(true);
+  }
+  // Altura de cada modelo en el juego (el grupo está en el suelo en y = 0 o a poca distancia).
+  expect(info.enemy.max[1] - info.enemy.min[1]).toBeCloseTo(1.95, 1);
+  expect(info.enemy.min[1]).toBeCloseTo(0, 1);
+  expect(info.health.max[1] - info.health.min[1]).toBeCloseTo(0.62, 1);
+  expect(info.ammo.max[1] - info.ammo.min[1]).toBeCloseTo(0.62, 1);
+  expect(info.shield.max[1] - info.shield.min[1]).toBeCloseTo(0.95, 1);
+  expect(info.colors.length).toBeGreaterThan(0);
+  expect(info.colors.every((color) => color !== 0xffffff)).toBe(true);
+});
+
 test('la página principal servida por Node enlaza con el juego y los modelos cargan', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
