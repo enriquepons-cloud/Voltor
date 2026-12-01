@@ -8,6 +8,10 @@ const restartButton = document.querySelector('#restart-button');
 const title = document.querySelector('#screen-title');
 const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
+// Los elementos del HUD se buscan una sola vez, no en cada fotograma.
+const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
+  .map((id) => [id, document.querySelector(`#${id}`)]));
+const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
 const keys = new Set();
 export let game = createGame();
 export const view = createScene(canvas, game);
@@ -29,6 +33,7 @@ async function begin() {
     return;
   }
   requestingLock = true;
+  hint.textContent = defaultHint;
   if (game.status === 'won' || game.status === 'lost') reset();
   try {
     await canvas.requestPointerLock();
@@ -60,6 +65,8 @@ document.addEventListener('pointerlockerror', () => {
 });
 document.addEventListener('mousemove', (event) => {
   if (document.pointerLockElement !== canvas || game.status !== 'playing') return;
+  // Chrome en Mac a veces envía un salto enorme al capturar el ratón: se ignora.
+  if (Math.abs(event.movementX) > 300 || Math.abs(event.movementY) > 300) return;
   game.player.yaw -= event.movementX * 0.0022;
   game.player.pitch = Math.max(-1.25, Math.min(1.25, game.player.pitch - event.movementY * 0.0022));
 });
@@ -99,6 +106,7 @@ function updateMenu() {
   keys.clear();
   restartButton.hidden = game.status !== 'paused';
   if (game.status === 'paused') {
+    hint.textContent = defaultHint;
     title.textContent = 'Pausa';
     description.textContent = 'Pulsa Continuar para seguir jugando.';
     playButton.textContent = 'Continuar';
@@ -109,22 +117,34 @@ function updateMenu() {
     playButton.textContent = 'Volver a jugar';
     hint.textContent = 'Pulsa el botón o Enter para reiniciar.';
   } else {
-    playButton.textContent = 'Jugar';
+    // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
+    title.textContent = 'Voltor';
+    description.textContent = 'Elimina a los seis enemigos y evita quedarte sin vida.';
+    if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
 }
 
+// Solo se toca el DOM cuando el texto cambia.
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+const two = (number) => String(number).padStart(2, '0');
+
 function updateHUD() {
-  document.querySelector('#health').textContent = game.player.health;
-  document.querySelector('#shield').textContent = String(game.player.shield).padStart(2, '0');
-  document.querySelector('#ammo').textContent = String(game.player.ammo).padStart(2, '0');
-  document.querySelector('#reserve').textContent = String(game.player.reserve).padStart(2, '0');
-  document.querySelector('#kill-count').textContent = `${String(game.kills).padStart(2, '0')} / ${String(game.enemies.length).padStart(2, '0')}`;
-  const minutes = Math.floor(game.elapsed / 60);
-  const seconds = Math.floor(game.elapsed % 60);
-  document.querySelector('#time').textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  document.querySelector('#combat-status').textContent = game.reload > 0 ? 'Recargando...' : game.player.ammo === 0 ? 'Sin munición. Pulsa R.' : '';
-  document.querySelector('#toast').textContent = game.noticeTime > 0 && game.status === 'playing' ? game.notice : '';
+  const { player } = game;
+  setText(hud.health, String(player.health));
+  setText(hud.shield, two(player.shield));
+  setText(hud.ammo, two(player.ammo));
+  setText(hud.reserve, two(player.reserve));
+  setText(hud['kill-count'], `${two(game.kills)} / ${two(game.enemies.length)}`);
+  setText(hud.time, `${two(Math.floor(game.elapsed / 60))}:${two(Math.floor(game.elapsed % 60))}`);
+  let combat = '';
+  if (game.reload > 0) combat = 'Recargando...';
+  else if (player.ammo === 0) combat = player.reserve > 0 ? 'Sin munición. Pulsa R.' : 'Sin munición. Busca una caja.';
+  setText(hud['combat-status'], combat);
+  setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
 }
 
 function frame(now) {
@@ -145,6 +165,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-playButton.disabled = false;
-playButton.textContent = 'Jugar';
+// El botón se activa cuando los modelos ya han cargado (o han fallado y se usan figuras provisionales).
+// Si tardaran demasiado, se puede jugar igualmente a los 8 segundos.
+const waitForModels = Promise.race([view.modelsReady, new Promise((resolve) => setTimeout(resolve, 8000))]);
+waitForModels.finally(() => {
+  playButton.disabled = false;
+  playButton.textContent = 'Jugar';
+});
 requestAnimationFrame(frame);

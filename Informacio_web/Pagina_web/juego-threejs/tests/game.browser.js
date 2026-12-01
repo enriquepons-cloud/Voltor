@@ -208,6 +208,18 @@ test('el disparo muestra una estela y un impacto, se pausa y desaparece al conti
   await expect(page.locator('#ammo')).toHaveText('04');
 });
 
+test('un salto enorme del ratón (fallo conocido de Chrome en Mac) no gira la cámara', async ({ page }) => {
+  await start(page);
+  const yaw = await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 5000, movementY: -5000 }));
+    return game.player.yaw;
+  });
+  expect(yaw).toBe(0);
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { movementX: 100, movementY: 0 })));
+  expect(Math.abs((await state(page)).player.yaw)).toBeGreaterThan(0.1);
+});
+
 test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', async ({ browser }) => {
   const context = await browser.newContext({ deviceScaleFactor: 3, viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -215,6 +227,49 @@ test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', asyn
   await expect(page.getByRole('button', { name: 'Jugar' })).toBeEnabled();
   expect(await page.evaluate(async () => (await import('/src/main.js')).view.renderer.getPixelRatio())).toBe(2);
   await context.close();
+});
+
+test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ page }) => {
+  await start(page);
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    Object.assign(game.player, { ammo: 0, reserve: 0 });
+  });
+  await expect(page.locator('#combat-status')).toHaveText('Sin munición. Busca una caja.');
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    game.player.reserve = 3;
+  });
+  await expect(page.locator('#combat-status')).toHaveText('Sin munición. Pulsa R.');
+});
+
+test('el botón Jugar espera a que carguen los modelos y no se pisa el texto «Cargando...»', async ({ page }) => {
+  await page.route('**/malvat.glb', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.waitForTimeout(400);
+  const button = page.locator('#play-button');
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveText('Cargando...');
+  await expect(button).toBeEnabled({ timeout: 5000 });
+  await expect(button).toHaveText('Jugar');
+});
+
+test('si falla el bloqueo del ratón tras terminar, el menú vuelve a ser el inicial', async ({ page }) => {
+  await start(page);
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    game.status = 'won'; game.result = 'Has eliminado a todos los enemigos.';
+    document.exitPointerLock();
+  });
+  await expect(page.locator('#screen-title')).toHaveText('Has ganado');
+  await page.evaluate(() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denegado')); });
+  await page.getByRole('button', { name: 'Volver a jugar' }).click();
+  await expect(page.locator('#screen-title')).toHaveText('Voltor');
+  await expect(page.locator('#play-button')).toHaveText('Jugar');
+  await expect(page.locator('#input-hint')).toContainText('No se pudo capturar el ratón');
 });
 
 test('los enemigos vivos no se solapan entre sí tras unos segundos de partida', async ({ page }) => {
