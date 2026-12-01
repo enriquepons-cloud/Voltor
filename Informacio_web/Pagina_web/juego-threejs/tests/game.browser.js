@@ -243,6 +243,21 @@ test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ p
   await expect(page.locator('#combat-status')).toHaveText('Sin munición. Pulsa R.');
 });
 
+test('si falla el bloqueo del ratón tras terminar, el menú vuelve a ser el inicial', async ({ page }) => {
+  await start(page);
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    game.status = 'won'; game.result = 'Has eliminado a todos los enemigos.';
+    document.exitPointerLock();
+  });
+  await expect(page.locator('#screen-title')).toHaveText('Has ganado');
+  await page.evaluate(() => { HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error('denegado')); });
+  await page.getByRole('button', { name: 'Volver a jugar' }).click();
+  await expect(page.locator('#screen-title')).toHaveText('Voltor');
+  await expect(page.locator('#play-button')).toHaveText('Jugar');
+  await expect(page.locator('#input-hint')).toContainText('No se pudo capturar el ratón');
+});
+
 test('los enemigos vivos no se solapan entre sí tras unos segundos de partida', async ({ page }) => {
   await start(page);
   const distances = await page.evaluate(async () => {

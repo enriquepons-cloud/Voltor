@@ -11,6 +11,7 @@ const hint = document.querySelector('#input-hint');
 // Los elementos del HUD se buscan una sola vez, no en cada fotograma.
 const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
   .map((id) => [id, document.querySelector(`#${id}`)]));
+const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
 const keys = new Set();
 export let game = createGame();
 export const view = createScene(canvas, game);
@@ -32,6 +33,7 @@ async function begin() {
     return;
   }
   requestingLock = true;
+  hint.textContent = defaultHint;
   if (game.status === 'won' || game.status === 'lost') reset();
   try {
     await canvas.requestPointerLock();
@@ -104,6 +106,7 @@ function updateMenu() {
   keys.clear();
   restartButton.hidden = game.status !== 'paused';
   if (game.status === 'paused') {
+    hint.textContent = defaultHint;
     title.textContent = 'Pausa';
     description.textContent = 'Pulsa Continuar para seguir jugando.';
     playButton.textContent = 'Continuar';
@@ -114,7 +117,10 @@ function updateMenu() {
     playButton.textContent = 'Volver a jugar';
     hint.textContent = 'Pulsa el botón o Enter para reiniciar.';
   } else {
-    playButton.textContent = 'Jugar';
+    // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
+    title.textContent = 'Voltor';
+    description.textContent = 'Elimina a los seis enemigos y evita quedarte sin vida.';
+    if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
 }
