@@ -8,6 +8,9 @@ const restartButton = document.querySelector('#restart-button');
 const title = document.querySelector('#screen-title');
 const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
+// Los elementos del HUD se buscan una sola vez, no en cada fotograma.
+const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
+  .map((id) => [id, document.querySelector(`#${id}`)]));
 const keys = new Set();
 export let game = createGame();
 export const view = createScene(canvas, game);
@@ -114,17 +117,26 @@ function updateMenu() {
   playButton.focus({ preventScroll: true });
 }
 
+// Solo se toca el DOM cuando el texto cambia.
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+const two = (number) => String(number).padStart(2, '0');
+
 function updateHUD() {
-  document.querySelector('#health').textContent = game.player.health;
-  document.querySelector('#shield').textContent = String(game.player.shield).padStart(2, '0');
-  document.querySelector('#ammo').textContent = String(game.player.ammo).padStart(2, '0');
-  document.querySelector('#reserve').textContent = String(game.player.reserve).padStart(2, '0');
-  document.querySelector('#kill-count').textContent = `${String(game.kills).padStart(2, '0')} / ${String(game.enemies.length).padStart(2, '0')}`;
-  const minutes = Math.floor(game.elapsed / 60);
-  const seconds = Math.floor(game.elapsed % 60);
-  document.querySelector('#time').textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  document.querySelector('#combat-status').textContent = game.reload > 0 ? 'Recargando...' : game.player.ammo === 0 ? 'Sin munición. Pulsa R.' : '';
-  document.querySelector('#toast').textContent = game.noticeTime > 0 && game.status === 'playing' ? game.notice : '';
+  const { player } = game;
+  setText(hud.health, String(player.health));
+  setText(hud.shield, two(player.shield));
+  setText(hud.ammo, two(player.ammo));
+  setText(hud.reserve, two(player.reserve));
+  setText(hud['kill-count'], `${two(game.kills)} / ${two(game.enemies.length)}`);
+  setText(hud.time, `${two(Math.floor(game.elapsed / 60))}:${two(Math.floor(game.elapsed % 60))}`);
+  let combat = '';
+  if (game.reload > 0) combat = 'Recargando...';
+  else if (player.ammo === 0) combat = player.reserve > 0 ? 'Sin munición. Pulsa R.' : 'Sin munición. Busca una caja.';
+  setText(hud['combat-status'], combat);
+  setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
 }
 
 function frame(now) {
