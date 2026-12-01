@@ -135,3 +135,19 @@ test('si no carga la pistola, las manos y los disparos siguen funcionando', asyn
   await expect(page.locator('#ammo')).toHaveText('04');
   expect(await page.evaluate(async () => (await import('/src/main.js')).game.enemies[4].hp)).toBe(1);
 });
+
+test('la página principal servida por Node enlaza con el juego y los modelos cargan', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/Pagina_web/');
+  await page.getByRole('link', { name: 'Abrir el juego' }).click();
+  await expect(page).toHaveURL('/Pagina_web/juego-threejs/');
+  const models = await inspectModels(page, '/Pagina_web/juego-threejs/src/main.js');
+  expect(models.loaded.every(Boolean)).toBe(true);
+  expect(models.enemies.every(Boolean)).toBe(true);
+  expect(models.pickups.every(Boolean)).toBe(true);
+  await page.getByRole('button', { name: 'Jugar' }).click();
+  await expect(page.locator('#overlay')).toBeHidden();
+  expect(errors).toEqual([]);
+});
