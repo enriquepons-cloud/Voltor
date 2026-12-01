@@ -36,6 +36,8 @@ function loadModel(path, height, palette) {
           if (palette === 'health' && color.r > color.g * 1.4 && color.r > color.b * 1.4) color.set(0x278b45);
           if (palette === 'shield') color.set(color.r + color.g + color.b > 1.2 ? 0x388bea : 0x123c83);
           if (palette === 'ammo') color.set(0xb08a35);
+          // El GLB del enemigo no trae color: se tiñe para que destaque sobre las paredes grises.
+          if (palette === 'enemy') color.set(0xb0584a);
         }
       });
       model.name = `modelo:${path}`;
@@ -99,12 +101,12 @@ export function createScene(canvas, game) {
   const healthLidMaterial = new THREE.MeshLambertMaterial({ color: 0x42b567 });
   const brassMaterial = new THREE.MeshLambertMaterial({ color: 0xcba43f });
   const copperMaterial = new THREE.MeshLambertMaterial({ color: 0x946433 });
+  // Las cajas del mismo tamaño comparten geometría (las paredes son más de cien).
+  const boxGeometries = new Map();
   function box(parent, width, height, depth, x, y, z, material) {
     const key = `${width}x${height}x${depth}`;
     if (!boxGeometries.has(key)) boxGeometries.set(key, new THREE.BoxGeometry(width, height, depth));
     const mesh = new THREE.Mesh(boxGeometries.get(key), material);
-  // Las cajas del mismo tamaño comparten geometría (las paredes son más de cien).
-  const boxGeometries = new Map();
     mesh.position.set(x, y, z);
     parent.add(mesh);
     return mesh;
@@ -114,10 +116,10 @@ export function createScene(canvas, game) {
   const floor = box(scene, size, 0.2, size, size / 2, -0.1, size / 2, darkMaterial);
   const ceiling = box(scene, size, 0.2, size, size / 2, 3.9, size / 2, darkMaterial);
   const walls = [];
-  for (let row = 0; row < MAP.length; row++) {
-    for (let col = 0; col < MAP[row].length; col++) {
   // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
   for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
+  for (let row = 0; row < MAP.length; row++) {
+    for (let col = 0; col < MAP[row].length; col++) {
       if (MAP[row][col] !== '#') continue;
       const position = center(col, row);
       const wall = box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
@@ -140,7 +142,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
-    modelLoads.push(loadModel('malvat.glb', 1.95).then((model) => {
+    modelLoads.push(loadModel('malvat.glb', 1.95, 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       // La caja de disparo abarca también los brazos y pies del modelo real.
@@ -263,7 +265,9 @@ export function createScene(canvas, game) {
   // La pistola del equipo se dibuja con las manos para que las paredes no la recorten.
   const weapon = new THREE.Group();
   weapon.name = 'pistola';
-  weapon.position.set(0.21, -0.27, -0.78);
+  const weaponRestZ = -0.78;
+  let recoil = 0;
+  weapon.position.set(0.21, -0.27, weaponRestZ);
   weapon.rotation.y = Math.PI / 2 + 0.12;
   handsScene.add(weapon);
   const shotOrigin = new THREE.Vector3(0.16, -0.14, -0.3);
@@ -309,11 +313,13 @@ export function createScene(canvas, game) {
     effect.add(impact);
     shotEffects.add(effect);
     shots.push({ effect, remaining: 0.14 });
+    recoil = 1;
   }
 
   function clearShots() {
     shotEffects.clear();
     shots.length = 0;
+    recoil = 0;
   }
 
   function sync(state) {
@@ -358,6 +364,9 @@ export function createScene(canvas, game) {
           shots.splice(i, 1);
         }
       }
+      // La pistola retrocede un poco al disparar y vuelve a su sitio.
+      recoil = Math.max(0, recoil - dt * 8);
+      weapon.position.z = weaponRestZ + recoil * 0.04;
       renderer.autoClear = true;
       renderer.render(scene, camera);
       renderer.autoClear = false;
