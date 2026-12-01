@@ -5,6 +5,8 @@ import { MAP, TILE, SETTINGS, center } from './core.js';
 const modelLoader = new GLTFLoader();
 const modelCache = new Map();
 const modelsURL = new URL('../../../assets/Modelos%203D/', import.meta.url);
+// En pantallas Retina más de 2 píxeles por punto apenas se nota y cuesta mucho.
+const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 
 // Ajusta los modelos de Blender al tamaño del juego y los apoya en el suelo.
 function loadModel(path, height, palette) {
@@ -75,7 +77,7 @@ export function createScene(canvas, game) {
   const modelLoads = [];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // Usar la resolución real, también en las pantallas Retina del Mac.
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x555555);
@@ -98,7 +100,11 @@ export function createScene(canvas, game) {
   const brassMaterial = new THREE.MeshLambertMaterial({ color: 0xcba43f });
   const copperMaterial = new THREE.MeshLambertMaterial({ color: 0x946433 });
   function box(parent, width, height, depth, x, y, z, material) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+    const key = `${width}x${height}x${depth}`;
+    if (!boxGeometries.has(key)) boxGeometries.set(key, new THREE.BoxGeometry(width, height, depth));
+    const mesh = new THREE.Mesh(boxGeometries.get(key), material);
+  // Las cajas del mismo tamaño comparten geometría (las paredes son más de cien).
+  const boxGeometries = new Map();
     mesh.position.set(x, y, z);
     parent.add(mesh);
     return mesh;
@@ -110,9 +116,14 @@ export function createScene(canvas, game) {
   const walls = [];
   for (let row = 0; row < MAP.length; row++) {
     for (let col = 0; col < MAP[row].length; col++) {
+  // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
+  for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
       if (MAP[row][col] !== '#') continue;
       const position = center(col, row);
-      walls.push(box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial));
+      const wall = box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
+      wall.matrixAutoUpdate = false;
+      wall.updateMatrix();
+      walls.push(wall);
     }
   }
 
@@ -322,7 +333,7 @@ export function createScene(canvas, game) {
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
     });
     state.pickups.forEach((item, index) => { pickups[index].visible = item.active; });
-    scene.updateMatrixWorld(true);
+    scene.updateMatrixWorld();
   }
 
   return {
@@ -357,7 +368,7 @@ export function createScene(canvas, game) {
       camera.aspect = handsCamera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       handsCamera.updateProjectionMatrix();
-      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.setPixelRatio(pixelRatio());
       renderer.setSize(innerWidth, innerHeight);
     },
   };
