@@ -229,6 +229,27 @@ test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', asyn
   await context.close();
 });
 
+test('perder vida o escudo muestra un destello rojo; curarse no', async ({ page }) => {
+  await start(page);
+  const flashes = await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    const flash = document.querySelector('#damage-flash');
+    const nextFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    game.enemies.forEach((enemy) => { enemy.hp = 0; });
+    game.enemies[0].hp = 2; game.enemies[0].x = 1.5; game.enemies[0].z = 1.5; game.enemies[0].cooldown = 99;
+    await nextFrames();
+    const quiet = flash.getAnimations().length;
+    game.player.health -= 10;
+    await nextFrames();
+    const afterDamage = flash.getAnimations().length;
+    flash.getAnimations().forEach((animation) => animation.cancel());
+    game.player.health += 5;
+    await nextFrames();
+    return { quiet, afterDamage, afterHealing: flash.getAnimations().length };
+  });
+  expect(flashes).toEqual({ quiet: 0, afterDamage: 1, afterHealing: 0 });
+});
+
 test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ page }) => {
   await start(page);
   await page.evaluate(async () => {
