@@ -8,6 +8,7 @@ const restartButton = document.querySelector('#restart-button');
 const title = document.querySelector('#screen-title');
 const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
+const damageFlash = document.querySelector('#damage-flash');
 // Los elementos del HUD se buscan una sola vez, no en cada fotograma.
 const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
   .map((id) => [id, document.querySelector(`#${id}`)]));
@@ -19,11 +20,13 @@ let lastTime = performance.now();
 let lastStatus = '';
 let requestingLock = false;
 let contextLost = false;
+let lastVitals = 0;
 
 function reset() {
   game = createGame();
   keys.clear();
   view.reset();
+  lastVitals = game.player.health + game.player.shield;
 }
 
 async function begin() {
@@ -145,6 +148,10 @@ function updateHUD() {
   else if (player.ammo === 0) combat = player.reserve > 0 ? 'Sin munición. Pulsa R.' : 'Sin munición. Busca una caja.';
   setText(hud['combat-status'], combat);
   setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
+  // Destello rojo cuando el jugador pierde vida o escudo.
+  const vitals = player.health + player.shield;
+  if (vitals < lastVitals) damageFlash.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 350 });
+  lastVitals = vitals;
 }
 
 function frame(now) {
