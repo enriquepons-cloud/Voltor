@@ -217,6 +217,20 @@ test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', asyn
   await context.close();
 });
 
+test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ page }) => {
+  await start(page);
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    Object.assign(game.player, { ammo: 0, reserve: 0 });
+  });
+  await expect(page.locator('#combat-status')).toHaveText('Sin munición. Busca una caja.');
+  await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    game.player.reserve = 3;
+  });
+  await expect(page.locator('#combat-status')).toHaveText('Sin munición. Pulsa R.');
+});
+
 test('los enemigos vivos no se solapan entre sí tras unos segundos de partida', async ({ page }) => {
   await start(page);
   const distances = await page.evaluate(async () => {
