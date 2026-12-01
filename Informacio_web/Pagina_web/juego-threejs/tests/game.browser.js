@@ -243,6 +243,20 @@ test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ p
   await expect(page.locator('#combat-status')).toHaveText('Sin munición. Pulsa R.');
 });
 
+test('el botón Jugar espera a que carguen los modelos y no se pisa el texto «Cargando...»', async ({ page }) => {
+  await page.route('**/malvat.glb', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.waitForTimeout(400);
+  const button = page.locator('#play-button');
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveText('Cargando...');
+  await expect(button).toBeEnabled({ timeout: 5000 });
+  await expect(button).toHaveText('Jugar');
+});
+
 test('si falla el bloqueo del ratón tras terminar, el menú vuelve a ser el inicial', async ({ page }) => {
   await start(page);
   await page.evaluate(async () => {
