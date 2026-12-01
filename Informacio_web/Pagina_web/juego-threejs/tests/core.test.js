@@ -214,3 +214,77 @@ test('una nueva partida restaura los recursos y no comparte objetos con la anter
   assert.ok(fresh.enemies.every((enemy) => enemy.hp === 2));
   assert.ok(fresh.pickups.every((item) => item.active)); assert.equal(fresh.status, 'ready');
 });
+
+test('los enemigos no se amontonan en el mismo punto', () => {
+  const game = activeGame();
+  const [first, second] = game.enemies;
+  const spot = center(5, 13);
+  Object.assign(first, spot);
+  Object.assign(second, spot);
+  game.enemies = [first, second];
+  game.player.x = center(14, 15).x; game.player.z = center(14, 15).z;
+  tick(game, 0.1);
+  assert.ok(Math.hypot(first.x - second.x, first.z - second.z) >= SETTINGS.enemyRadius * 2 - 0.01);
+  assert.ok(canOccupy(first.x, first.z, SETTINGS.enemyRadius) && canOccupy(second.x, second.z, SETTINGS.enemyRadius));
+});
+
+test('el jugador no atraviesa a un enemigo vivo, pero sí puede pasar por uno eliminado', () => {
+  const game = activeGame();
+  const enemy = game.enemies[0];
+  game.enemies = [enemy];
+  Object.assign(game.player, center(4, 13), { yaw: 0 });
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1.2, cooldown: 99 });
+  for (let i = 0; i < 20; i++) updateGame(game, { forward: true }, 0.05);
+  const minimum = SETTINGS.radius + SETTINGS.enemyRadius;
+  assert.ok(Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z) >= minimum - 0.01);
+  assert.ok(canOccupy(enemy.x, enemy.z, SETTINGS.enemyRadius));
+  enemy.hp = 0;
+  const before = { ...enemy };
+  tick(game, 0.2, { forward: true });
+  assert.deepEqual({ x: enemy.x, z: enemy.z }, { x: before.x, z: before.z });
+});
+
+test('un enemigo pegado al jugador ataca con su cadencia: 12 de daño cada 0,95 s', () => {
+  const game = activeGame();
+  const enemy = game.enemies[0];
+  game.enemies = [enemy];
+  Object.assign(game.player, center(4, 13));
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
+  updateGame(game, {}, 0.05);
+  assert.equal(game.player.health, 88);
+  tick(game, 0.9);
+  assert.equal(game.player.health, 88);
+  tick(game, 0.1);
+  assert.equal(game.player.health, 76);
+});
+
+test('sin balas, el aviso depende de si queda reserva o hay que buscar una caja', () => {
+  const game = activeGame();
+  game.player.ammo = 0;
+  assert.equal(fire(game), false);
+  assert.equal(game.notice, 'Pulsa R para recargar');
+  game.player.reserve = 0;
+  assert.equal(fire(game), false);
+  assert.equal(game.notice, 'Busca una caja de munición');
+  assert.equal(game.player.ammo, 0);
+});
+
+test('golpear un enemigo inexistente o fuera de partida no cambia nada', () => {
+  const game = activeGame();
+  assert.equal(hitEnemy(game, 99), false);
+  game.status = 'paused';
+  assert.equal(hitEnemy(game, 0), false);
+  assert.equal(game.enemies[0].hp, 2);
+});
+
+test('con la partida terminada, el tiempo, el movimiento y la munición se congelan', () => {
+  for (const status of ['won', 'lost']) {
+    const game = activeGame();
+    game.status = status;
+    const before = structuredClone(game);
+    tick(game, 2, { forward: true });
+    assert.equal(fire(game), false);
+    assert.equal(startReload(game), false);
+    assert.deepEqual(game, before);
+  }
+});
