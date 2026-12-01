@@ -207,3 +207,27 @@ test('el disparo muestra una estela y un impacto, se pausa y desaparece al conti
   await expect.poll(async () => page.evaluate(async () => (await import('/src/main.js')).view.shotEffects.children.length)).toBe(0);
   await expect(page.locator('#ammo')).toHaveText('04');
 });
+
+test('en pantallas Retina el renderizado se limita a 2 píxeles por punto', async ({ browser }) => {
+  const context = await browser.newContext({ deviceScaleFactor: 3, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Jugar' })).toBeEnabled();
+  expect(await page.evaluate(async () => (await import('/src/main.js')).view.renderer.getPixelRatio())).toBe(2);
+  await context.close();
+});
+
+test('los enemigos vivos no se solapan entre sí tras unos segundos de partida', async ({ page }) => {
+  await start(page);
+  const distances = await page.evaluate(async () => {
+    const { game } = await import('/src/main.js');
+    game.player.health = 100000; // solo para observar a los enemigos sin que termine la partida
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    const alive = game.enemies.filter((enemy) => enemy.hp > 0);
+    const result = [];
+    for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) result.push(Math.hypot(alive[i].x - alive[j].x, alive[i].z - alive[j].z));
+    return result;
+  });
+  expect(distances.length).toBeGreaterThan(0);
+  expect(Math.min(...distances)).toBeGreaterThan(0.55);
+});

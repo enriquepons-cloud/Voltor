@@ -25,6 +25,7 @@ export const SETTINGS = Object.freeze({
   maxHealth: 100, healthPickup: 25, maxShield: 50, shieldPickup: 10,
   reloadSeconds: 1.25, fireDelay: 0.24,
   enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
+  enemyRadius: 0.32,
 });
 export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * TILE });
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
@@ -84,6 +85,29 @@ export function findPath(from, to) {
     }
   }
   return [];
+}
+
+// Empuja el cuerpo `b` lejos de `a` si están más cerca de `minDistance`.
+// Si ambos son enemigos se reparten el empuje; `share` es la parte que mueve `a`.
+function pushApart(a, b, minDistance, share) {
+  let dx = b.x - a.x;
+  let dz = b.z - a.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= minDistance) return;
+  if (distance < 0.001) { dx = 1; dz = 0; } else { dx /= distance; dz /= distance; }
+  const overlap = minDistance - distance;
+  moveBody(a, -dx * overlap * share, -dz * overlap * share, SETTINGS.enemyRadius);
+  moveBody(b, dx * overlap * (1 - share), dz * overlap * (1 - share), SETTINGS.enemyRadius);
+}
+
+// Los enemigos no se amontonan en un mismo punto y el jugador no los atraviesa.
+function separateBodies(game) {
+  const alive = game.enemies.filter((enemy) => enemy.hp > 0);
+  for (let i = 0; i < alive.length; i++) {
+    for (let j = i + 1; j < alive.length; j++) pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, 0.5);
+    // El jugador es el cuerpo `a` con share 0: solo se mueve el enemigo.
+    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, 0);
+  }
 }
 
 export function createGame() {
@@ -218,7 +242,7 @@ export function updateGame(game, input, dt) {
         const dz = target.z - enemy.z;
         const norm = Math.hypot(dx, dz) || 1;
         const step = Math.min(norm, SETTINGS.enemySpeed * dt);
-        moveBody(enemy, dx / norm * step, dz / norm * step, 0.32);
+        moveBody(enemy, dx / norm * step, dz / norm * step, SETTINGS.enemyRadius);
       }
     }
     if (distance < 1.3 && enemy.cooldown <= 0 && lineOfSight(enemy, game.player)) {
@@ -227,6 +251,7 @@ export function updateGame(game, input, dt) {
       if (game.status !== 'playing') break;
     }
   }
+  separateBodies(game);
   if (game.status === 'playing' && !game.player.ammo && !game.player.reserve && !game.pickups.some((item) => item.active && item.type === 'ammo')) {
     game.status = 'lost';
     game.result = 'No queda munición. Cada enemigo necesita dos impactos.';
