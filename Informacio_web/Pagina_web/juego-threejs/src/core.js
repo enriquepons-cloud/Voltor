@@ -19,6 +19,30 @@ export const MAP = [
   '#...A.S.#...E...#',
   '#################',
 ];
+// Muebles y objetos de decoración (modelos del equipo). El mapa de cadenas no cambia: los muebles van aparte.
+// `size` = hueco en el suelo (ancho × fondo, en metros) con el mueble mirando hacia +z.
+// `height` = altura. `solid` = bloquea el paso. `wall` = se pega a la pared del fondo de su casilla.
+export const PROP_TYPES = Object.freeze({
+  armario: { size: [2.1, 0.6], height: 2, solid: true, wall: true },
+  sofa: { size: [2.2, 0.9], height: 0.9, solid: true, wall: true },
+  sillon: { size: [0.95, 1], height: 1, solid: true, wall: false },
+  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false },
+  libro: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
+  libroFeminista: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
+});
+// `turn` gira el mueble en cuartos de vuelta: 0 mira hacia +z, 1 hacia +x, 2 hacia -z y 3 hacia -x.
+const PLACEMENTS = [
+  { type: 'armario', col: 7, row: 1, turn: 0 },
+  { type: 'sillon', col: 14, row: 1, turn: 3 },
+  { type: 'libro', col: 10, row: 2, turn: 1 },
+  { type: 'sofa', col: 1, row: 3, turn: 1 },
+  { type: 'mesa', col: 10, row: 5, turn: 0 },
+  { type: 'libroFeminista', col: 15, row: 5, turn: 2 },
+  { type: 'sofa', col: 15, row: 9, turn: 3 },
+  { type: 'mesa', col: 6, row: 14, turn: 0 },
+  { type: 'sillon', col: 1, row: 15, turn: 1 },
+  { type: 'armario', col: 15, row: 15, turn: 2 },
+];
 export const SETTINGS = Object.freeze({
   radius: 0.3, eyeHeight: 1.6, speed: 4.8, sprint: 6.8,
   magazine: 5, reserve: 10, maxReserve: 10,
@@ -31,6 +55,26 @@ export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * T
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
 export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#';
 
+// Posición y rectángulo de suelo de cada mueble (ya girado y pegado a su pared si corresponde).
+export const PROPS = Object.freeze(PLACEMENTS.map((placement) => {
+  const info = PROP_TYPES[placement.type];
+  const { x, z } = center(placement.col, placement.row);
+  const yaw = placement.turn * Math.PI / 2;
+  const sideways = placement.turn % 2 === 1;
+  const push = info.wall ? info.size[1] / 2 - TILE / 2 : 0; // hacia la pared de atrás
+  return Object.freeze({
+    ...placement,
+    x: x + Math.round(Math.sin(yaw)) * push,
+    z: z + Math.round(Math.cos(yaw)) * push,
+    halfX: (sideways ? info.size[1] : info.size[0]) / 2,
+    halfZ: (sideways ? info.size[0] : info.size[1]) / 2,
+  });
+}));
+const SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
+const insideProp = (x, z) => SOLID_PROPS.some((prop) => Math.abs(x - prop.x) < prop.halfX && Math.abs(z - prop.z) < prop.halfZ);
+// Para buscar caminos: una casilla con un mueble sólido se rodea.
+const blockedAt = (col, row) => wallAt(col, row) || SOLID_PROPS.some((prop) => prop.col === col && prop.row === row);
+
 export function canOccupy(x, z, radius = SETTINGS.radius) {
   for (let row = Math.floor((z - radius) / TILE); row <= Math.floor((z + radius) / TILE); row++) {
     for (let col = Math.floor((x - radius) / TILE); col <= Math.floor((x + radius) / TILE); col++) {
@@ -39,6 +83,11 @@ export function canOccupy(x, z, radius = SETTINGS.radius) {
       const nearZ = Math.max(row * TILE, Math.min(z, (row + 1) * TILE));
       if ((x - nearX) ** 2 + (z - nearZ) ** 2 < radius ** 2) return false;
     }
+  }
+  for (const prop of SOLID_PROPS) {
+    const nearX = Math.max(prop.x - prop.halfX, Math.min(x, prop.x + prop.halfX));
+    const nearZ = Math.max(prop.z - prop.halfZ, Math.min(z, prop.z + prop.halfZ));
+    if ((x - nearX) ** 2 + (z - nearZ) ** 2 < radius ** 2) return false;
   }
   return true;
 }
@@ -56,13 +105,15 @@ export function lineOfSight(from, to) {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 0.15));
   for (let i = 0; i <= steps; i++) {
-    const { col, row } = cellAt(from.x + (to.x - from.x) * i / steps, from.z + (to.z - from.z) * i / steps);
-    if (wallAt(col, row)) return false;
+    const x = from.x + (to.x - from.x) * i / steps;
+    const z = from.z + (to.z - from.z) * i / steps;
+    const { col, row } = cellAt(x, z);
+    if (wallAt(col, row) || insideProp(x, z)) return false;
   }
   return true;
 }
 
-// Búsqueda en anchura: todos los enemigos pueden rodear los muros del sector.
+// Búsqueda en anchura: todos los enemigos pueden rodear los muros y los muebles del sector.
 export function findPath(from, to) {
   const start = cellAt(from.x, from.z);
   const goal = cellAt(to.x, to.z);
@@ -78,7 +129,7 @@ export function findPath(from, to) {
     }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = { col: current.col + dx, row: current.row + dz };
-      if (!wallAt(next.col, next.row) && !parents.has(key(next))) {
+      if (!blockedAt(next.col, next.row) && !parents.has(key(next))) {
         parents.set(key(next), current);
         queue.push(next);
       }
