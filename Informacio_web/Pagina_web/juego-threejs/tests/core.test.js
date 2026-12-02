@@ -15,6 +15,7 @@ test('mapa rectangular, cerrado y con rutas desde todos los enemigos y suministr
     assert.ok(findPath(object, game.player).length > 0);
   }
 });
+
 test('colisión circular: bloquea un desplazamiento grande y permite deslizarse por la pared', () => {
   const body = center(1, 1);
   moveBody(body, -30, 0);
@@ -337,4 +338,31 @@ test('los muebles sólidos tapan la vista y los enemigos los rodean para llegar 
   Object.assign(game.player, to);
   for (let i = 0; i < 600 && Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) > 1.1; i++) updateGame(game, {}, 0.05);
   assert.ok(Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) <= 1.1, 'el enemigo llega hasta el jugador tras rodear la mesa');
+});
+
+test('recoger suministros anota un suceso para el sonido y no lo repite', () => {
+  const game = activeGame();
+  assert.deepEqual(game.events, []);
+  game.player.health = 50;
+  const health = game.pickups.find((item) => item.type === 'health');
+  Object.assign(game.player, { x: health.x, z: health.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, ['health']);
+  game.events.length = 0;
+  tick(game, 0.05);
+  assert.deepEqual(game.events, []);
+  const ammo = game.pickups.find((item) => item.type === 'ammo');
+  const shield = game.pickups.find((item) => item.type === 'shield');
+  game.player.ammo = 0;
+  Object.assign(game.player, { x: ammo.x, z: ammo.z });
+  tick(game, 0.05);
+  Object.assign(game.player, { x: shield.x, z: shield.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, ['ammo', 'shield']);
+  // Un suministro que se conserva por estar al máximo no suena.
+  const second = game.pickups.find((item) => item.type === 'shield' && item.active);
+  game.player.shield = 50; game.events.length = 0;
+  Object.assign(game.player, { x: second.x, z: second.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, []);
 });

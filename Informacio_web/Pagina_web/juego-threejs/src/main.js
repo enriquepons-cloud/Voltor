@@ -1,5 +1,6 @@
 import { createGame, updateGame, fire, hitEnemy, startReload } from './core.js';
 import { createScene } from './scene.js';
+import { sound } from './audio.js';
 
 const canvas = document.querySelector('#viewport');
 const overlay = document.querySelector('#overlay');
@@ -37,6 +38,7 @@ async function begin() {
   }
   requestingLock = true;
   hint.textContent = defaultHint;
+  sound.unlock(); // el sonido solo se permite tras un clic o una tecla del usuario
   if (game.status === 'won' || game.status === 'lost') reset();
   try {
     await canvas.requestPointerLock();
@@ -49,6 +51,7 @@ async function begin() {
 
 function pause() {
   keys.clear();
+  sound.stopAll();
   if (game.status === 'playing') game.status = 'paused';
   if (document.pointerLockElement === canvas) document.exitPointerLock();
 }
@@ -80,11 +83,12 @@ document.addEventListener('keydown', (event) => {
   if (game.status !== 'playing') return;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
-  if (event.code === 'KeyR' && !event.repeat) startReload(game);
+  if (event.code === 'KeyR' && !event.repeat && startReload(game)) sound.play('reload');
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 document.addEventListener('mousedown', (event) => {
   if (event.button !== 0 || document.pointerLockElement !== canvas || !fire(game)) return;
+  sound.play('shot');
   const enemyId = view.shoot(game);
   if (enemyId !== null) hitEnemy(game, enemyId);
 });
@@ -109,6 +113,7 @@ function updateMenu() {
   keys.clear();
   restartButton.hidden = game.status !== 'paused';
   if (game.status === 'paused') {
+    sound.stopAll(); // al ganar o perder, el último sonido termina solo
     hint.textContent = defaultHint;
     title.textContent = 'Pausa';
     description.textContent = 'Pulsa Continuar para seguir jugando.';
@@ -166,6 +171,13 @@ function frame(now) {
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
   };
   updateGame(game, input, dt);
+  // Sonidos de los suministros que ha recogido el jugador en este fotograma.
+  for (const event of game.events.splice(0)) {
+    sound.play(event);
+    if (event === 'ammo') sound.stop('reload'); // la caja de munición cancela la recarga
+  }
+  const walking = game.status === 'playing' && (input.forward || input.backward || input.left || input.right);
+  sound.setSteps(walking, input.sprint);
   view.render(game, game.status === 'playing' ? dt : 0);
   updateHUD();
   updateMenu();
