@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, TILE, SETTINGS, center, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
 
 const activeGame = () => { const game = createGame(); game.status = 'playing'; return game; };
 const tick = (game, seconds, input = {}) => { for (let i = 0; i < Math.ceil(seconds / 0.05); i++) updateGame(game, input, 0.05); };
@@ -17,7 +17,7 @@ test('mapa rectangular, cerrado y con rutas desde todos los enemigos y suministr
 });
 
 test('colisión circular: bloquea un desplazamiento grande y permite deslizarse por la pared', () => {
-  const body = center(1, 2);
+  const body = center(1, 1);
   moveBody(body, -30, 0);
   assert.ok(body.x >= TILE + SETTINGS.radius);
   assert.ok(canOccupy(body.x, body.z));
@@ -213,4 +213,156 @@ test('una nueva partida restaura los recursos y no comparte objetos con la anter
   assert.equal(fresh.player.shield, 0);
   assert.ok(fresh.enemies.every((enemy) => enemy.hp === 2));
   assert.ok(fresh.pickups.every((item) => item.active)); assert.equal(fresh.status, 'ready');
+});
+
+test('los enemigos no se amontonan en el mismo punto', () => {
+  const game = activeGame();
+  const [first, second] = game.enemies;
+  const spot = center(5, 13);
+  Object.assign(first, spot);
+  Object.assign(second, spot);
+  game.enemies = [first, second];
+  game.player.x = center(14, 15).x; game.player.z = center(14, 15).z;
+  tick(game, 0.1);
+  assert.ok(Math.hypot(first.x - second.x, first.z - second.z) >= SETTINGS.enemyRadius * 2 - 0.01);
+  assert.ok(canOccupy(first.x, first.z, SETTINGS.enemyRadius) && canOccupy(second.x, second.z, SETTINGS.enemyRadius));
+});
+
+test('el jugador no atraviesa a un enemigo vivo, pero sí puede pasar por uno eliminado', () => {
+  const game = activeGame();
+  const enemy = game.enemies[0];
+  game.enemies = [enemy];
+  Object.assign(game.player, center(4, 13), { yaw: 0 });
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1.2, cooldown: 99 });
+  for (let i = 0; i < 20; i++) updateGame(game, { forward: true }, 0.05);
+  const minimum = SETTINGS.radius + SETTINGS.enemyRadius;
+  assert.ok(Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z) >= minimum - 0.01);
+  assert.ok(canOccupy(enemy.x, enemy.z, SETTINGS.enemyRadius));
+  enemy.hp = 0;
+  const before = { ...enemy };
+  tick(game, 0.2, { forward: true });
+  assert.deepEqual({ x: enemy.x, z: enemy.z }, { x: before.x, z: before.z });
+});
+
+test('un enemigo pegado al jugador ataca con su cadencia: 12 de daño cada 0,95 s', () => {
+  const game = activeGame();
+  const enemy = game.enemies[0];
+  game.enemies = [enemy];
+  Object.assign(game.player, center(4, 13));
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
+  updateGame(game, {}, 0.05);
+  assert.equal(game.player.health, 88);
+  tick(game, 0.9);
+  assert.equal(game.player.health, 88);
+  tick(game, 0.1);
+  assert.equal(game.player.health, 76);
+});
+
+test('sin balas, el aviso depende de si queda reserva o hay que buscar una caja', () => {
+  const game = activeGame();
+  game.player.ammo = 0;
+  assert.equal(fire(game), false);
+  assert.equal(game.notice, 'Pulsa R para recargar');
+  game.player.reserve = 0;
+  assert.equal(fire(game), false);
+  assert.equal(game.notice, 'Busca una caja de munición');
+  assert.equal(game.player.ammo, 0);
+});
+
+test('golpear un enemigo inexistente o fuera de partida no cambia nada', () => {
+  const game = activeGame();
+  assert.equal(hitEnemy(game, 99), false);
+  game.status = 'paused';
+  assert.equal(hitEnemy(game, 0), false);
+  assert.equal(game.enemies[0].hp, 2);
+});
+
+test('con la partida terminada, el tiempo, el movimiento y la munición se congelan', () => {
+  for (const status of ['won', 'lost']) {
+    const game = activeGame();
+    game.status = status;
+    const before = structuredClone(game);
+    tick(game, 2, { forward: true });
+    assert.equal(fire(game), false);
+    assert.equal(startReload(game), false);
+    assert.deepEqual(game, before);
+  }
+});
+
+test('los muebles están dentro del mapa, sobre casillas libres y sin tapar enemigos ni suministros', () => {
+  const game = createGame();
+  assert.ok(PROPS.length >= 8);
+  for (const prop of PROPS) {
+    assert.ok(PROP_TYPES[prop.type], `tipo desconocido: ${prop.type}`);
+    assert.equal(MAP[prop.row][prop.col], '.', `${prop.type} (${prop.col},${prop.row}) debe estar sobre una casilla libre`);
+    // El rectángulo del mueble no se sale de su casilla.
+    assert.ok(prop.x - prop.halfX >= prop.col * TILE - 1e-6 && prop.x + prop.halfX <= (prop.col + 1) * TILE + 1e-6);
+    assert.ok(prop.z - prop.halfZ >= prop.row * TILE - 1e-6 && prop.z + prop.halfZ <= (prop.row + 1) * TILE + 1e-6);
+  }
+  const keys = PROPS.map((prop) => `${prop.col},${prop.row}`);
+  assert.equal(new Set(keys).size, keys.length, 'dos muebles en la misma casilla');
+  for (const object of [...game.enemies, ...game.pickups, game.player]) {
+    assert.ok(!keys.includes(`${Math.floor(object.x / TILE)},${Math.floor(object.z / TILE)}`));
+  }
+});
+
+test('los muebles sólidos bloquean a jugador y enemigos; los libros no', () => {
+  const sofa = PROPS.find((prop) => prop.type === 'sofa');
+  const book = PROPS.find((prop) => prop.type === 'libro');
+  assert.equal(canOccupy(sofa.x, sofa.z), false);
+  assert.equal(canOccupy(sofa.x, sofa.z, SETTINGS.enemyRadius), false);
+  assert.equal(canOccupy(book.x, book.z), true);
+  // El hueco libre entre el mueble y la pared se puede cruzar, y el mueble no es una pared.
+  const body = { x: sofa.x + sofa.halfX + 1, z: sofa.z };
+  moveBody(body, -3, 0);
+  assert.ok(body.x >= sofa.x + sofa.halfX + SETTINGS.radius - 1e-6, 'el jugador no atraviesa el sofá');
+});
+
+test('el armario se pega a la pared del fondo y deja libre el resto de la casilla', () => {
+  const wardrobe = PROPS.find((prop) => prop.type === 'armario' && prop.row === 1);
+  assert.ok(Math.abs(wardrobe.z - wardrobe.halfZ - wardrobe.row * TILE) < 1e-9);
+  assert.equal(canOccupy(wardrobe.x, wardrobe.row * TILE + 1.6), true);
+});
+
+test('los muebles sólidos tapan la vista y los enemigos los rodean para llegar al jugador', () => {
+  const table = PROPS.find((prop) => prop.type === 'mesa' && prop.row === 5);
+  const from = { x: table.x - 2, z: table.z };
+  const to = { x: table.x + 2, z: table.z };
+  assert.equal(lineOfSight(from, to), false);
+  const path = findPath(from, to);
+  assert.ok(path.length > 0);
+  assert.ok(path.every((step) => step.x !== table.x || step.z !== table.z), 'el camino no pasa por la casilla del mueble');
+  const game = activeGame();
+  game.enemies = [game.enemies[0]];
+  Object.assign(game.enemies[0], from, { cooldown: 99 });
+  Object.assign(game.player, to);
+  for (let i = 0; i < 600 && Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) > 1.1; i++) updateGame(game, {}, 0.05);
+  assert.ok(Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) <= 1.1, 'el enemigo llega hasta el jugador tras rodear la mesa');
+});
+
+test('recoger suministros anota un suceso para el sonido y no lo repite', () => {
+  const game = activeGame();
+  assert.deepEqual(game.events, []);
+  game.player.health = 50;
+  const health = game.pickups.find((item) => item.type === 'health');
+  Object.assign(game.player, { x: health.x, z: health.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, ['health']);
+  game.events.length = 0;
+  tick(game, 0.05);
+  assert.deepEqual(game.events, []);
+  const ammo = game.pickups.find((item) => item.type === 'ammo');
+  const shield = game.pickups.find((item) => item.type === 'shield');
+  game.player.ammo = 0;
+  Object.assign(game.player, { x: ammo.x, z: ammo.z });
+  tick(game, 0.05);
+  Object.assign(game.player, { x: shield.x, z: shield.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, ['ammo', 'shield']);
+  // Un suministro que se conserva por estar al máximo no suena.
+  const second = game.pickups.find((item) => item.type === 'shield' && item.active);
+  game.player.shield = 50; game.events.length = 0;
+  Object.assign(game.player, { x: second.x, z: second.z });
+  tick(game, 0.05);
+  assert.deepEqual(game.events, []);
 });

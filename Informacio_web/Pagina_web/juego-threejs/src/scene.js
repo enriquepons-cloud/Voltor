@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+<<<<<<< HEAD
 import { MAP, TILE, SETTINGS, FURNITURE, center } from './core.js';
+=======
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
+>>>>>>> MS2
 
 const modelLoader = new GLTFLoader();
 const modelCache = new Map();
 const modelsURL = new URL('../../../assets/Modelos%203D/', import.meta.url);
+// En pantallas Retina más de 2 píxeles por punto apenas se nota y cuesta mucho.
+const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 
 // Ajusta los modelos de Blender al tamaño del juego y los apoya en el suelo.
 function loadModel(path, height, palette, maxWidth = Infinity) {
@@ -34,6 +40,8 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
           if (palette === 'health' && color.r > color.g * 1.4 && color.r > color.b * 1.4) color.set(0x278b45);
           if (palette === 'shield') color.set(color.r + color.g + color.b > 1.2 ? 0x388bea : 0x123c83);
           if (palette === 'ammo') color.set(0xb08a35);
+          // El GLB del enemigo no trae color: se tiñe para que destaque sobre las paredes grises.
+          if (palette === 'enemy') color.set(0xb0584a);
         }
       });
       model.name = `modelo:${path}`;
@@ -46,6 +54,16 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
   }
   return modelCache.get(cacheKey).then((model) => model.clone(true));
 }
+
+// Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
+const PROP_MODELS = {
+  armario: { path: 'Armari/Armari.glb', yaw: 0 },
+  sofa: { path: 'Mobles/Sofa.glb', yaw: -Math.PI / 2 },
+  sillon: { path: 'Mobles/sillon.glb', yaw: -Math.PI / 2 },
+  mesa: { path: 'Taula/taula.glb', yaw: 0 },
+  libro: { path: 'Llibre/llibre.glb', yaw: 0 },
+  libroFeminista: { path: 'Llibre/llibreFeminista.glb', yaw: 0 },
+};
 
 // Un dibujo pequeño para los enemigos. El fondo queda transparente.
 function createEnemyTexture() {
@@ -76,7 +94,7 @@ export function createScene(canvas, game) {
   const furnitureLoads = [];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // Usar la resolución real, también en las pantallas Retina del Mac.
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x555555);
@@ -98,8 +116,12 @@ export function createScene(canvas, game) {
   const healthLidMaterial = new THREE.MeshLambertMaterial({ color: 0x42b567 });
   const brassMaterial = new THREE.MeshLambertMaterial({ color: 0xcba43f });
   const copperMaterial = new THREE.MeshLambertMaterial({ color: 0x946433 });
+  // Las cajas del mismo tamaño comparten geometría (las paredes son más de cien).
+  const boxGeometries = new Map();
   function box(parent, width, height, depth, x, y, z, material) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+    const key = `${width}x${height}x${depth}`;
+    if (!boxGeometries.has(key)) boxGeometries.set(key, new THREE.BoxGeometry(width, height, depth));
+    const mesh = new THREE.Mesh(boxGeometries.get(key), material);
     mesh.position.set(x, y, z);
     parent.add(mesh);
     return mesh;
@@ -109,11 +131,16 @@ export function createScene(canvas, game) {
   const floor = box(scene, size, 0.2, size, size / 2, -0.1, size / 2, darkMaterial);
   const ceiling = box(scene, size, 0.2, size, size / 2, 3.9, size / 2, darkMaterial);
   const walls = [];
+  // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
+  for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
   for (let row = 0; row < MAP.length; row++) {
     for (let col = 0; col < MAP[row].length; col++) {
       if (MAP[row][col] !== '#') continue;
       const position = center(col, row);
-      walls.push(box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial));
+      const wall = box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
+      wall.matrixAutoUpdate = false;
+      wall.updateMatrix();
+      walls.push(wall);
     }
   }
 
@@ -154,7 +181,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
-    modelLoads.push(loadModel('malvat.glb', 1.95).then((model) => {
+    modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       // La caja de disparo abarca también los brazos y pies del modelo real.
@@ -236,6 +263,28 @@ export function createScene(canvas, game) {
     return group;
   });
 
+  // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
+  // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
+  const propColliders = [];
+  for (const prop of PROPS) {
+    const info = PROP_TYPES[prop.type];
+    const group = new THREE.Group();
+    group.name = `mueble:${prop.type}:${prop.col},${prop.row}`;
+    group.position.set(prop.x, 0, prop.z);
+    group.rotation.y = prop.turn * Math.PI / 2 + PROP_MODELS[prop.type].yaw;
+    scene.add(group);
+    let placeholder = null;
+    if (info.solid) {
+      placeholder = box(scene, prop.halfX * 2, info.height, prop.halfZ * 2, prop.x, info.height / 2, prop.z, darkMaterial);
+      propColliders.push(placeholder);
+    }
+    modelLoads.push(loadModel(PROP_MODELS[prop.type].path, info.height).then((model) => {
+      group.add(model);
+      if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
+      return true;
+    }).catch(() => false));
+  }
+
   // Cuerpo provisional con un torso y dos piernas.
   const body = new THREE.Group();
   box(body, 0.5, 0.65, 0.3, 0, 1, 0.15, darkMaterial);
@@ -277,7 +326,9 @@ export function createScene(canvas, game) {
   // La pistola del equipo se dibuja con las manos para que las paredes no la recorten.
   const weapon = new THREE.Group();
   weapon.name = 'pistola';
-  weapon.position.set(0.21, -0.27, -0.78);
+  const weaponRestZ = -0.78;
+  let recoil = 0;
+  weapon.position.set(0.21, -0.27, weaponRestZ);
   weapon.rotation.y = Math.PI / 2 + 0.12;
   handsScene.add(weapon);
   const shotOrigin = new THREE.Vector3(0.16, -0.14, -0.3);
@@ -323,11 +374,13 @@ export function createScene(canvas, game) {
     effect.add(impact);
     shotEffects.add(effect);
     shots.push({ effect, remaining: 0.14 });
+    recoil = 1;
   }
 
   function clearShots() {
     shotEffects.clear();
     shots.length = 0;
+    recoil = 0;
   }
 
   function sync(state) {
@@ -347,7 +400,7 @@ export function createScene(canvas, game) {
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
     });
     state.pickups.forEach((item, index) => { pickups[index].visible = item.active; });
-    scene.updateMatrixWorld(true);
+    scene.updateMatrixWorld();
   }
 
   return {
@@ -359,7 +412,7 @@ export function createScene(canvas, game) {
       sync(state);
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const targets = enemies.filter((enemy, index) => state.enemies[index].hp > 0).map((enemy) => enemy.hitbox);
-      const hit = raycaster.intersectObjects([...walls, floor, ceiling, ...targets], false)[0];
+      const hit = raycaster.intersectObjects([...walls, floor, ceiling, ...propColliders, ...targets], false)[0];
       const end = hit ? hit.point : raycaster.ray.at(60, new THREE.Vector3());
       showShot(end);
       return hit?.object.userData.enemyId ?? null;
@@ -373,6 +426,9 @@ export function createScene(canvas, game) {
           shots.splice(i, 1);
         }
       }
+      // La pistola retrocede un poco al disparar y vuelve a su sitio.
+      recoil = Math.max(0, recoil - dt * 8);
+      weapon.position.z = weaponRestZ + recoil * 0.04;
       renderer.autoClear = true;
       renderer.render(scene, camera);
       renderer.autoClear = false;
@@ -383,7 +439,7 @@ export function createScene(canvas, game) {
       camera.aspect = handsCamera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       handsCamera.updateProjectionMatrix();
-      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.setPixelRatio(pixelRatio());
       renderer.setSize(innerWidth, innerHeight);
     },
   };

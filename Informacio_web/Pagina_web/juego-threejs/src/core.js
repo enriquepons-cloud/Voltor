@@ -29,16 +29,61 @@ export const MAP = [
   '#...A.S.#...E...#',
   '#################',
 ];
+// Muebles y objetos de decoración (modelos del equipo). El mapa de cadenas no cambia: los muebles van aparte.
+// `size` = hueco en el suelo (ancho × fondo, en metros) con el mueble mirando hacia +z.
+// `height` = altura. `solid` = bloquea el paso. `wall` = se pega a la pared del fondo de su casilla.
+export const PROP_TYPES = Object.freeze({
+  armario: { size: [2.1, 0.6], height: 2, solid: true, wall: true },
+  sofa: { size: [2.2, 0.9], height: 0.9, solid: true, wall: true },
+  sillon: { size: [0.95, 1], height: 1, solid: true, wall: false },
+  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false },
+  libro: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
+  libroFeminista: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
+});
+// `turn` gira el mueble en cuartos de vuelta: 0 mira hacia +z, 1 hacia +x, 2 hacia -z y 3 hacia -x.
+const PLACEMENTS = [
+  { type: 'armario', col: 7, row: 1, turn: 0 },
+  { type: 'sillon', col: 14, row: 1, turn: 3 },
+  { type: 'libro', col: 10, row: 2, turn: 1 },
+  { type: 'sofa', col: 1, row: 3, turn: 1 },
+  { type: 'mesa', col: 10, row: 5, turn: 0 },
+  { type: 'libroFeminista', col: 15, row: 5, turn: 2 },
+  { type: 'sofa', col: 15, row: 9, turn: 3 },
+  { type: 'mesa', col: 6, row: 14, turn: 0 },
+  { type: 'sillon', col: 1, row: 15, turn: 1 },
+  { type: 'armario', col: 15, row: 15, turn: 2 },
+];
 export const SETTINGS = Object.freeze({
   radius: 0.3, eyeHeight: 1.6, speed: 4.8, sprint: 6.8,
   magazine: 5, reserve: 10, maxReserve: 10,
   maxHealth: 100, healthPickup: 25, maxShield: 50, shieldPickup: 10,
   reloadSeconds: 1.25, fireDelay: 0.24,
   enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
+  enemyRadius: 0.32,
 });
 export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * TILE });
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
 export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#' || furnitureCells.has(row * 100 + col);
+
+// Posición y rectángulo de suelo de cada mueble (ya girado y pegado a su pared si corresponde).
+export const PROPS = Object.freeze(PLACEMENTS.map((placement) => {
+  const info = PROP_TYPES[placement.type];
+  const { x, z } = center(placement.col, placement.row);
+  const yaw = placement.turn * Math.PI / 2;
+  const sideways = placement.turn % 2 === 1;
+  const push = info.wall ? info.size[1] / 2 - TILE / 2 : 0; // hacia la pared de atrás
+  return Object.freeze({
+    ...placement,
+    x: x + Math.round(Math.sin(yaw)) * push,
+    z: z + Math.round(Math.cos(yaw)) * push,
+    halfX: (sideways ? info.size[1] : info.size[0]) / 2,
+    halfZ: (sideways ? info.size[0] : info.size[1]) / 2,
+  });
+}));
+const SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
+const insideProp = (x, z) => SOLID_PROPS.some((prop) => Math.abs(x - prop.x) < prop.halfX && Math.abs(z - prop.z) < prop.halfZ);
+// Para buscar caminos: una casilla con un mueble sólido se rodea.
+const blockedAt = (col, row) => wallAt(col, row) || SOLID_PROPS.some((prop) => prop.col === col && prop.row === row);
 
 export function canOccupy(x, z, radius = SETTINGS.radius) {
   for (let row = Math.floor((z - radius) / TILE); row <= Math.floor((z + radius) / TILE); row++) {
@@ -48,6 +93,11 @@ export function canOccupy(x, z, radius = SETTINGS.radius) {
       const nearZ = Math.max(row * TILE, Math.min(z, (row + 1) * TILE));
       if ((x - nearX) ** 2 + (z - nearZ) ** 2 < radius ** 2) return false;
     }
+  }
+  for (const prop of SOLID_PROPS) {
+    const nearX = Math.max(prop.x - prop.halfX, Math.min(x, prop.x + prop.halfX));
+    const nearZ = Math.max(prop.z - prop.halfZ, Math.min(z, prop.z + prop.halfZ));
+    if ((x - nearX) ** 2 + (z - nearZ) ** 2 < radius ** 2) return false;
   }
   return true;
 }
@@ -65,13 +115,15 @@ export function lineOfSight(from, to) {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 0.15));
   for (let i = 0; i <= steps; i++) {
-    const { col, row } = cellAt(from.x + (to.x - from.x) * i / steps, from.z + (to.z - from.z) * i / steps);
-    if (wallAt(col, row)) return false;
+    const x = from.x + (to.x - from.x) * i / steps;
+    const z = from.z + (to.z - from.z) * i / steps;
+    const { col, row } = cellAt(x, z);
+    if (wallAt(col, row) || insideProp(x, z)) return false;
   }
   return true;
 }
 
-// Búsqueda en anchura: todos los enemigos pueden rodear los muros del sector.
+// Búsqueda en anchura: todos los enemigos pueden rodear los muros y los muebles del sector.
 export function findPath(from, to) {
   const start = cellAt(from.x, from.z);
   const goal = cellAt(to.x, to.z);
@@ -87,13 +139,36 @@ export function findPath(from, to) {
     }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = { col: current.col + dx, row: current.row + dz };
-      if (!wallAt(next.col, next.row) && !parents.has(key(next))) {
+      if (!blockedAt(next.col, next.row) && !parents.has(key(next))) {
         parents.set(key(next), current);
         queue.push(next);
       }
     }
   }
   return [];
+}
+
+// Empuja el cuerpo `b` lejos de `a` si están más cerca de `minDistance`.
+// Si ambos son enemigos se reparten el empuje; `share` es la parte que mueve `a`.
+function pushApart(a, b, minDistance, share) {
+  let dx = b.x - a.x;
+  let dz = b.z - a.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= minDistance) return;
+  if (distance < 0.001) { dx = 1; dz = 0; } else { dx /= distance; dz /= distance; }
+  const overlap = minDistance - distance;
+  moveBody(a, -dx * overlap * share, -dz * overlap * share, SETTINGS.enemyRadius);
+  moveBody(b, dx * overlap * (1 - share), dz * overlap * (1 - share), SETTINGS.enemyRadius);
+}
+
+// Los enemigos no se amontonan en un mismo punto y el jugador no los atraviesa.
+function separateBodies(game) {
+  const alive = game.enemies.filter((enemy) => enemy.hp > 0);
+  for (let i = 0; i < alive.length; i++) {
+    for (let j = i + 1; j < alive.length; j++) pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, 0.5);
+    // El jugador es el cuerpo `a` con share 0: solo se mueve el enemigo.
+    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, 0);
+  }
 }
 
 export function createGame() {
@@ -107,7 +182,12 @@ export function createGame() {
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
-  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '' };
+  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [] };
+}
+
+// Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo' y 'shield'.
+function emit(game, name) {
+  game.events.push(name);
 }
 
 export function announce(game, message, duration = 2) {
@@ -167,17 +247,20 @@ function collect(game) {
       const restored = Math.min(SETTINGS.healthPickup, SETTINGS.maxHealth - game.player.health);
       game.player.health += restored;
       announce(game, `Botiquín: +${restored} de vida`);
+      emit(game, 'health');
     } else if (item.type === 'ammo') {
       if (game.player.ammo === SETTINGS.magazine && game.player.reserve === SETTINGS.maxReserve) continue;
       game.player.ammo = SETTINGS.magazine;
       game.player.reserve = SETTINGS.maxReserve;
       game.reload = 0;
       announce(game, 'Munición completa');
+      emit(game, 'ammo');
     } else if (item.type === 'shield') {
       if (game.player.shield >= SETTINGS.maxShield) continue;
       const restored = Math.min(SETTINGS.shieldPickup, SETTINGS.maxShield - game.player.shield);
       game.player.shield += restored;
       announce(game, `Escudo: +${restored}`);
+      emit(game, 'shield');
     }
     item.active = false;
   }
@@ -228,7 +311,7 @@ export function updateGame(game, input, dt) {
         const dz = target.z - enemy.z;
         const norm = Math.hypot(dx, dz) || 1;
         const step = Math.min(norm, SETTINGS.enemySpeed * dt);
-        moveBody(enemy, dx / norm * step, dz / norm * step, 0.32);
+        moveBody(enemy, dx / norm * step, dz / norm * step, SETTINGS.enemyRadius);
       }
     }
     if (distance < 1.3 && enemy.cooldown <= 0 && lineOfSight(enemy, game.player)) {
@@ -237,6 +320,7 @@ export function updateGame(game, input, dt) {
       if (game.status !== 'playing') break;
     }
   }
+  separateBodies(game);
   if (game.status === 'playing' && !game.player.ammo && !game.player.reserve && !game.pickups.some((item) => item.active && item.type === 'ammo')) {
     game.status = 'lost';
     game.result = 'No queda munición. Cada enemigo necesita dos impactos.';
