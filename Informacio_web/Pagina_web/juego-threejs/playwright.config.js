@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
+// Puerto del servidor del juego durante las pruebas. Cámbialo con TEST_PORT si el 5173 está ocupado.
+const gamePort = Number(process.env.TEST_PORT || 5173);
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.browser.js',
@@ -7,14 +10,11 @@ export default defineConfig({
   workers: 1,
   timeout: 30000,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: `http://127.0.0.1:${gamePort}`,
     browserName: 'chromium',
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
   },
-  webServer: [
-    { command: 'npm start', url: 'http://127.0.0.1:5173', reuseExistingServer: !process.env.CI },
-    { command: 'python3 -m http.server 5175 --bind 127.0.0.1 --directory ../..', url: 'http://127.0.0.1:5175/Pagina_web/', reuseExistingServer: !process.env.CI },
-  ],
+  webServer: { command: 'npm start', env: { PORT: String(gamePort) }, url: `http://127.0.0.1:${gamePort}`, reuseExistingServer: !process.env.CI },
 });
