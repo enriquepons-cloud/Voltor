@@ -172,7 +172,12 @@ export function createGame() {
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
-  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '' };
+  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [] };
+}
+
+// Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo' y 'shield'.
+function emit(game, name) {
+  game.events.push(name);
 }
 
 export function announce(game, message, duration = 2) {
@@ -232,17 +237,20 @@ function collect(game) {
       const restored = Math.min(SETTINGS.healthPickup, SETTINGS.maxHealth - game.player.health);
       game.player.health += restored;
       announce(game, `Botiquín: +${restored} de vida`);
+      emit(game, 'health');
     } else if (item.type === 'ammo') {
       if (game.player.ammo === SETTINGS.magazine && game.player.reserve === SETTINGS.maxReserve) continue;
       game.player.ammo = SETTINGS.magazine;
       game.player.reserve = SETTINGS.maxReserve;
       game.reload = 0;
       announce(game, 'Munición completa');
+      emit(game, 'ammo');
     } else if (item.type === 'shield') {
       if (game.player.shield >= SETTINGS.maxShield) continue;
       const restored = Math.min(SETTINGS.shieldPickup, SETTINGS.maxShield - game.player.shield);
       game.player.shield += restored;
       announce(game, `Escudo: +${restored}`);
+      emit(game, 'shield');
     }
     item.active = false;
   }
