@@ -30,6 +30,7 @@ test('el servidor sirve el juego, los modelos y la página principal, y bloquea 
     assert.equal(model.status, 200);
     assert.equal(model.headers.get('content-type'), 'model/gltf-binary');
     assert.equal((await model.arrayBuffer()).byteLength, Number(model.headers.get('content-length')));
+    assert.equal((await get('/assets/Audios/Dispar.mp3')).headers.get('content-type'), 'audio/mpeg');
     assert.equal((await get('/Pagina_web/')).status, 200);
     const folder = await get('/Pagina_web/juego-threejs');
     assert.equal(folder.status, 301);
