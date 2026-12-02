@@ -9,14 +9,14 @@ const modelsURL = new URL('../../../assets/Modelos%203D/', import.meta.url);
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 
 // Ajusta los modelos de Blender al tamaño del juego y los apoya en el suelo.
-function loadModel(path, height, palette) {
-  const cacheKey = `${path}:${height}:${palette || ''}`;
+function loadModel(path, height, palette, maxWidth = Infinity) {
+  const cacheKey = `${path}:${height}:${palette || ''}:${maxWidth}`;
   if (!modelCache.has(cacheKey)) {
     const pending = modelLoader.loadAsync(new URL(path, modelsURL).href).then(({ scene: model }) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       const middle = bounds.getCenter(new THREE.Vector3());
-      const scale = height / Math.max(size.y, 0.001);
+      const scale = Math.min(height / Math.max(size.y, 0.001), maxWidth / Math.max(size.x, size.z, 0.001));
       model.scale.setScalar(scale);
       model.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
       const adjustedMaterials = new Set();
@@ -254,6 +254,15 @@ export function createScene(canvas, game) {
       if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
       return true;
     }).catch(() => false));
+    // Objeto pequeño sobre la mesa (un libro, la maqueta del piso...). Si falla, la mesa se queda sola.
+    if (prop.display) {
+      const { model: path, height, width } = prop.display;
+      modelLoads.push(loadModel(path, height, undefined, width).then((model) => {
+        model.position.y += info.height * info.top;
+        group.add(model);
+        return true;
+      }).catch(() => false));
+    }
   }
 
   // Cuerpo provisional con un torso y dos piernas.

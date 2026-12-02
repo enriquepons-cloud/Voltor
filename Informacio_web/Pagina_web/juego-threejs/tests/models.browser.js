@@ -9,7 +9,7 @@ async function inspectModels(page, modulePath = '/src/main.js') {
     await new Promise(requestAnimationFrame);
     return {
       loaded,
-      expected: game.enemies.length + game.pickups.length + PROPS.length,
+      expected: game.enemies.length + game.pickups.length + PROPS.length + PROPS.filter((prop) => prop.display).length,
       enemies: game.enemies.map((enemy) => {
         const group = view.scene.getObjectByName(`enemigo:${enemy.id}`);
         return group.visible && group.children[0]?.name === 'modelo:Malvats/malvat.glb';
@@ -49,6 +49,31 @@ test('carga los GLB reales, recoge sus modelos y los recupera al reiniciar', asy
     const { game, view } = await import('/src/main.js');
     return game.pickups.every((item) => view.scene.getObjectByName(`suministro:${item.id}`).visible);
   })).toBe(true);
+});
+
+test('el libro y la maqueta del piso aparecen sobre sus mesas', async ({ page }) => {
+  await page.goto('/');
+  await inspectModels(page);
+  const result = await page.evaluate(async () => {
+    const { view } = await import('/src/main.js');
+    const { PROPS, PROP_TYPES } = await import('/src/core.js');
+    const THREE = await import('three');
+    return PROPS.filter((prop) => prop.display).map((prop) => {
+      const group = view.scene.getObjectByName(`mueble:${prop.type}:${prop.col},${prop.row}`);
+      const item = group.getObjectByName(`modelo:${prop.display.model}`);
+      const bounds = new THREE.Box3().setFromObject(item);
+      const tableTop = PROP_TYPES[prop.type].height * PROP_TYPES[prop.type].top;
+      return {
+        model: prop.display.model,
+        loaded: Boolean(item),
+        restsOnTable: Math.abs(bounds.min.y - tableTop) < 0.02,
+        insideTable: Math.abs(bounds.getCenter(new THREE.Vector3()).x - prop.x) < prop.halfX
+          && Math.abs(bounds.getCenter(new THREE.Vector3()).z - prop.z) < prop.halfZ,
+      };
+    });
+  });
+  expect(result.map((entry) => entry.model)).toEqual(['Llibre/llibre.glb', 'Pis/Pis.glb']);
+  for (const entry of result) expect(entry).toMatchObject({ loaded: true, restsOnTable: true, insideTable: true });
 });
 
 test('los disparos alcanzan los laterales y pies visibles del enemigo GLB', async ({ page }) => {
