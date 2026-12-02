@@ -85,6 +85,7 @@ El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillo
 - Los disparos chocan con una caja del tamaño del mueble, no con sus miles de triángulos. A la altura de los ojos (1,6 m) pasan por encima de los muebles bajos, pero si apuntas hacia abajo detrás de ellos se frenan.
 - Los libros son decoración baja: no bloquean ni el paso ni los disparos.
 - Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
+- Las dos mesas llevan un objeto encima (`display` en `PLACEMENTS`): un libro y la maqueta del piso (`Pis`). Son solo decoración: no bloquean el paso ni los disparos.
 - `Sofa.glb` pesa 14,5 MB y tiene más de 200.000 triángulos. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender. `Pis.glb` (el piso) y `Clau.glb` aún no se usan.
 
 ## Pruebas
