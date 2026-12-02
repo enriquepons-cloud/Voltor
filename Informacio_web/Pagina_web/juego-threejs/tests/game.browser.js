@@ -265,7 +265,7 @@ test('sin balas ni reserva el HUD pide buscar una caja, no pulsar R', async ({ p
 });
 
 test('el botón Jugar espera a que carguen los modelos y no se pisa el texto «Cargando...»', async ({ page }) => {
-  await page.route('**/malvat.glb', async (route) => {
+  await page.route('**/Malvats/malvat.glb', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     await route.continue();
   });
