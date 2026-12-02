@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MAP, TILE, SETTINGS, center } from './core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
 
 const modelLoader = new GLTFLoader();
 const modelCache = new Map();
@@ -50,6 +50,16 @@ function loadModel(path, height, palette) {
   }
   return modelCache.get(cacheKey).then((model) => model.clone(true));
 }
+
+// Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
+const PROP_MODELS = {
+  armario: { path: 'Armari/Armari.glb', yaw: 0 },
+  sofa: { path: 'Mobles/Sofa.glb', yaw: -Math.PI / 2 },
+  sillon: { path: 'Mobles/sillon.glb', yaw: -Math.PI / 2 },
+  mesa: { path: 'Taula/taula.glb', yaw: 0 },
+  libro: { path: 'Llibre/llibre.glb', yaw: 0 },
+  libroFeminista: { path: 'Llibre/llibreFeminista.glb', yaw: 0 },
+};
 
 // Un dibujo pequeño para los enemigos. El fondo queda transparente.
 function createEnemyTexture() {
@@ -224,6 +234,28 @@ export function createScene(canvas, game) {
     return group;
   });
 
+  // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
+  // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
+  const propColliders = [];
+  for (const prop of PROPS) {
+    const info = PROP_TYPES[prop.type];
+    const group = new THREE.Group();
+    group.name = `mueble:${prop.type}:${prop.col},${prop.row}`;
+    group.position.set(prop.x, 0, prop.z);
+    group.rotation.y = prop.turn * Math.PI / 2 + PROP_MODELS[prop.type].yaw;
+    scene.add(group);
+    let placeholder = null;
+    if (info.solid) {
+      placeholder = box(scene, prop.halfX * 2, info.height, prop.halfZ * 2, prop.x, info.height / 2, prop.z, darkMaterial);
+      propColliders.push(placeholder);
+    }
+    modelLoads.push(loadModel(PROP_MODELS[prop.type].path, info.height).then((model) => {
+      group.add(model);
+      if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
+      return true;
+    }).catch(() => false));
+  }
+
   // Cuerpo provisional con un torso y dos piernas.
   const body = new THREE.Group();
   box(body, 0.5, 0.65, 0.3, 0, 1, 0.15, darkMaterial);
@@ -350,7 +382,7 @@ export function createScene(canvas, game) {
       sync(state);
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const targets = enemies.filter((enemy, index) => state.enemies[index].hp > 0).map((enemy) => enemy.hitbox);
-      const hit = raycaster.intersectObjects([...walls, floor, ceiling, ...targets], false)[0];
+      const hit = raycaster.intersectObjects([...walls, floor, ceiling, ...propColliders, ...targets], false)[0];
       const end = hit ? hit.point : raycaster.ray.at(60, new THREE.Vector3());
       showShot(end);
       return hit?.object.userData.enemyId ?? null;

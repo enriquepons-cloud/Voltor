@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, TILE, SETTINGS, center, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
 
 const activeGame = () => { const game = createGame(); game.status = 'playing'; return game; };
 const tick = (game, seconds, input = {}) => { for (let i = 0; i < Math.ceil(seconds / 0.05); i++) updateGame(game, input, 0.05); };
@@ -15,9 +15,8 @@ test('mapa rectangular, cerrado y con rutas desde todos los enemigos y suministr
     assert.ok(findPath(object, game.player).length > 0);
   }
 });
-
 test('colisión circular: bloquea un desplazamiento grande y permite deslizarse por la pared', () => {
-  const body = center(1, 2);
+  const body = center(1, 1);
   moveBody(body, -30, 0);
   assert.ok(body.x >= TILE + SETTINGS.radius);
   assert.ok(canOccupy(body.x, body.z));
@@ -287,4 +286,55 @@ test('con la partida terminada, el tiempo, el movimiento y la munición se conge
     assert.equal(startReload(game), false);
     assert.deepEqual(game, before);
   }
+});
+
+test('los muebles están dentro del mapa, sobre casillas libres y sin tapar enemigos ni suministros', () => {
+  const game = createGame();
+  assert.ok(PROPS.length >= 8);
+  for (const prop of PROPS) {
+    assert.ok(PROP_TYPES[prop.type], `tipo desconocido: ${prop.type}`);
+    assert.equal(MAP[prop.row][prop.col], '.', `${prop.type} (${prop.col},${prop.row}) debe estar sobre una casilla libre`);
+    // El rectángulo del mueble no se sale de su casilla.
+    assert.ok(prop.x - prop.halfX >= prop.col * TILE - 1e-6 && prop.x + prop.halfX <= (prop.col + 1) * TILE + 1e-6);
+    assert.ok(prop.z - prop.halfZ >= prop.row * TILE - 1e-6 && prop.z + prop.halfZ <= (prop.row + 1) * TILE + 1e-6);
+  }
+  const keys = PROPS.map((prop) => `${prop.col},${prop.row}`);
+  assert.equal(new Set(keys).size, keys.length, 'dos muebles en la misma casilla');
+  for (const object of [...game.enemies, ...game.pickups, game.player]) {
+    assert.ok(!keys.includes(`${Math.floor(object.x / TILE)},${Math.floor(object.z / TILE)}`));
+  }
+});
+
+test('los muebles sólidos bloquean a jugador y enemigos; los libros no', () => {
+  const sofa = PROPS.find((prop) => prop.type === 'sofa');
+  const book = PROPS.find((prop) => prop.type === 'libro');
+  assert.equal(canOccupy(sofa.x, sofa.z), false);
+  assert.equal(canOccupy(sofa.x, sofa.z, SETTINGS.enemyRadius), false);
+  assert.equal(canOccupy(book.x, book.z), true);
+  // El hueco libre entre el mueble y la pared se puede cruzar, y el mueble no es una pared.
+  const body = { x: sofa.x + sofa.halfX + 1, z: sofa.z };
+  moveBody(body, -3, 0);
+  assert.ok(body.x >= sofa.x + sofa.halfX + SETTINGS.radius - 1e-6, 'el jugador no atraviesa el sofá');
+});
+
+test('el armario se pega a la pared del fondo y deja libre el resto de la casilla', () => {
+  const wardrobe = PROPS.find((prop) => prop.type === 'armario' && prop.row === 1);
+  assert.ok(Math.abs(wardrobe.z - wardrobe.halfZ - wardrobe.row * TILE) < 1e-9);
+  assert.equal(canOccupy(wardrobe.x, wardrobe.row * TILE + 1.6), true);
+});
+
+test('los muebles sólidos tapan la vista y los enemigos los rodean para llegar al jugador', () => {
+  const table = PROPS.find((prop) => prop.type === 'mesa' && prop.row === 5);
+  const from = { x: table.x - 2, z: table.z };
+  const to = { x: table.x + 2, z: table.z };
+  assert.equal(lineOfSight(from, to), false);
+  const path = findPath(from, to);
+  assert.ok(path.length > 0);
+  assert.ok(path.every((step) => step.x !== table.x || step.z !== table.z), 'el camino no pasa por la casilla del mueble');
+  const game = activeGame();
+  game.enemies = [game.enemies[0]];
+  Object.assign(game.enemies[0], from, { cooldown: 99 });
+  Object.assign(game.player, to);
+  for (let i = 0; i < 600 && Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) > 1.1; i++) updateGame(game, {}, 0.05);
+  assert.ok(Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) <= 1.1, 'el enemigo llega hasta el jugador tras rodear la mesa');
 });
