@@ -21,14 +21,6 @@ Si el puerto está ocupado, usa `PORT=5174 npm start` y abre http://127.0.0.1:51
 
 Para ver también la página principal no hace falta nada más: el mismo servidor la sirve en http://127.0.0.1:5173/Pagina_web/ (y los modelos desde `/assets/`). El enlace «Abrir el juego» lleva al prototipo.
 
-Si prefieres servir toda la carpeta `Informacio_web` con Python, también funciona. Desde esa carpeta (dos por encima de la del juego):
-
-```bash
-python3 -m http.server 8000 --bind 127.0.0.1
-```
-
-Abre http://127.0.0.1:8000/Pagina_web/. Hay que servir desde `Informacio_web` para que se pueda acceder a la carpeta `assets`, donde están los modelos.
-
 ## Controles
 
 | Acción | Control |
@@ -61,8 +53,9 @@ Abre http://127.0.0.1:8000/Pagina_web/. Hay que servir desde `Informacio_web` pa
 - `index.html`: menú, controles e indicadores de la partida.
 - `styles.css`: estilos sencillos en blanco, negro y gris.
 - `src/main.js`: teclado, ratón, pausa y bucle de juego.
-- `src/scene.js`: cámara, paredes, enemigos, suministros y efectos de disparo con Three.js.
-- `src/core.js`: mapa, colisiones, enemigos, vida y munición.
+- `src/audio.js`: sonidos con las clases de audio de Three.js (disparo, recarga, pasos y suministros).
+- `src/scene.js`: cámara, paredes, muebles, enemigos, suministros y efectos de disparo con Three.js.
+- `src/core.js`: mapa, muebles, colisiones, enemigos, vida y munición.
 - `server.mjs`: servidor local del juego, de los modelos GLB y de la página principal del repositorio.
 - `tests/`: pruebas de funcionamiento.
 
@@ -76,7 +69,23 @@ El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que 
 
 Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. El mapa se representa con un array de cadenas: `#` pared, `P` jugador, `E` enemigo, `A` munición, `H` botiquín y `S` escudo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
 
-No hay radar, sonidos, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
+No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
+
+## Sonidos
+
+Los audios del equipo están en `Informacio_web/assets/Audios/` y se sirven igual que los modelos. Suenan el disparo (`Dispar.mp3`, con dos disparos que se alternan), la recarga (`Recarregar.mp3`), los pasos en bucle mientras caminas y más rápidos al correr (`Pasos.mp3`) y la recogida de munición, botiquín y escudo (`Agafar municio.mp3`, `Curació.mp3`, `Posar armadura.mp3`). Coger una caja de munición durante una recarga corta el sonido de recarga. Todo se silencia al pausar.
+
+El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librerías añadidas. Los MP3 tienen silencios y varios sonidos seguidos, así que `src/audio.js` reproduce solo el trozo útil de cada uno (`offset` y `duration`, en segundos) y no hace falta recortarlos. El navegador solo permite sonido tras un clic, por eso el audio se crea al pulsar Jugar. Si un archivo falla, el juego sigue en silencio. `Obrint porta.mp3` aún no se usa porque el juego no tiene puertas.
+
+## Muebles
+
+El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`), mesas con sillas (`Taula`) y los dos libros (`Llibre`). Su lista está en `PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. Los armarios y sofás se pegan a la pared de su casilla.
+
+- Armarios, sofás, sillones y mesas son sólidos: el jugador y los enemigos los rodean, y los enemigos no los atraviesan al perseguirte. Tapan la vista, así que un enemigo detrás de un mueble no ataca.
+- Los disparos chocan con una caja del tamaño del mueble, no con sus miles de triángulos. A la altura de los ojos (1,6 m) pasan por encima de los muebles bajos, pero si apuntas hacia abajo detrás de ellos se frenan.
+- Los libros son decoración baja: no bloquean ni el paso ni los disparos.
+- Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
+- `Sofa.glb` pesa 14,5 MB y tiene más de 200.000 triángulos. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender. `Pis.glb` (el piso) y `Clau.glb` aún no se usan.
 
 ## Pruebas
 
@@ -85,11 +94,11 @@ npm test
 PLAYWRIGHT_CHANNEL=chrome npm run test:browser
 ```
 
-El segundo comando usa el Chrome instalado. Si prefieres el Chromium de Playwright:
+El segundo comando usa el Chrome instalado. Si el puerto 5173 está ocupado por otro servidor (por ejemplo, uno antiguo con el código sin actualizar), usa `TEST_PORT=5192 npm run test:browser`. Si prefieres el Chromium de Playwright:
 
 ```bash
 npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`: tipos de archivo, redirecciones, bloqueo de rutas fuera de las carpetas y puerto inválido). Las pruebas del navegador comprueban movimiento, colisiones, disparos, recarga, suministros, pausa, victoria, derrota y reinicio. También comprueban los GLB cargados, la pistola y sus disparos, los impactos laterales, la visibilidad al recoger y reiniciar, el acceso desde la página principal (con Python y con el servidor Node), el límite de píxeles en Retina, el destello de daño, el filtro de saltos del ratón, el botón de carga y el funcionamiento si un modelo falla. Playwright inicia ambos servidores durante estas pruebas. Los casos de fin de partida preparan un estado cercano al final para comprobar la transición. Las capturas se guardan en `test-results/`, que está ignorado por Git.
+`npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`: tipos de archivo (incluido el MP3), redirecciones, bloqueo de rutas fuera de las carpetas y puerto inválido). Las pruebas del navegador comprueban movimiento, colisiones, disparos, recarga, suministros, pausa, victoria, derrota y reinicio. También comprueban los GLB cargados, la pistola y sus disparos, los impactos laterales, la visibilidad al recoger y reiniciar, el acceso desde la página principal (servida por el servidor Node), el límite de píxeles en Retina, el destello de daño, el filtro de saltos del ratón, el botón de carga, los sonidos (que se carguen, que suenen al disparar, recargar y recoger objetos, que los pasos sigan al jugador y que todo se silencie en pausa), los muebles (modelos, colisión, disparos) y el funcionamiento si un modelo o un audio falla. Playwright inicia el servidor durante estas pruebas. Los casos de fin de partida preparan un estado cercano al final para comprobar la transición. Las capturas se guardan en `test-results/`, que está ignorado por Git.
