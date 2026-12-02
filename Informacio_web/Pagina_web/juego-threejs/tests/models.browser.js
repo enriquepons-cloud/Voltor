@@ -11,7 +11,7 @@ async function inspectModels(page, modulePath = '/src/main.js') {
       expected: game.enemies.length + game.pickups.length,
       enemies: game.enemies.map((enemy) => {
         const group = view.scene.getObjectByName(`enemigo:${enemy.id}`);
-        return group.visible && group.children[0]?.name === 'modelo:malvat.glb';
+        return group.visible && group.children[0]?.name === 'modelo:Malvats/malvat.glb';
       }),
       pickups: game.pickups.map((item) => {
         const group = view.scene.getObjectByName(`suministro:${item.id}`);
@@ -83,7 +83,7 @@ test('carga los modelos al entrar desde la página principal con Python', async 
 test('si falla un GLB conserva la figura provisional y se puede jugar', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/malvat.glb', (route) => route.fulfill({ status: 404, body: 'Modelo no encontrado' }));
+  await page.route('**/Malvats/malvat.glb', (route) => route.fulfill({ status: 404, body: 'Modelo no encontrado' }));
   await page.goto('/');
   const models = await inspectModels(page);
   expect(models.loaded.filter((loaded) => !loaded)).toHaveLength(6);
