@@ -1,15 +1,5 @@
 // Reglas y colisiones independientes de WebGL, comprobables con node:test.
 export const TILE = 3;
-// Los muebles ocupan celdas libres fuera de los puntos de aparición.
-export const FURNITURE = [
-  { col: 6, row: 14, model: 'Sofa.glb', height: 1.05, turn: Math.PI / 2 },
-  { col: 10, row: 14, model: 'Armari/Armari.glb', height: 2.1, turn: -Math.PI / 2 },
-  { col: 7, row: 11, model: 'Taula/taula.glb', height: 0.95, turn: 0,
-    display: { model: 'llibre.glb', height: 0.09, width: 0.45 } },
-  { col: 9, row: 11, model: 'Taula/taula.glb', height: 0.95, turn: 0,
-    display: { model: 'Pis/Pis.glb', height: 0.55, width: 1.15 } },
-];
-const furnitureCells = new Set(FURNITURE.map(({ col, row }) => row * 100 + col));
 export const MAP = [
   '#################',
   '#...ES..#...A...#',
@@ -36,20 +26,21 @@ export const PROP_TYPES = Object.freeze({
   armario: { size: [2.1, 0.6], height: 2, solid: true, wall: true },
   sofa: { size: [2.2, 0.9], height: 0.9, solid: true, wall: true },
   sillon: { size: [0.95, 1], height: 1, solid: true, wall: false },
-  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false },
+  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false, top: 0.91 }, // top = altura del tablero (fracción de height)
   libro: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
   libroFeminista: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
 });
+// `display` (opcional) es un objeto pequeño que se coloca sobre el tablero de la mesa.
 // `turn` gira el mueble en cuartos de vuelta: 0 mira hacia +z, 1 hacia +x, 2 hacia -z y 3 hacia -x.
 const PLACEMENTS = [
   { type: 'armario', col: 7, row: 1, turn: 0 },
   { type: 'sillon', col: 14, row: 1, turn: 3 },
   { type: 'libro', col: 10, row: 2, turn: 1 },
   { type: 'sofa', col: 1, row: 3, turn: 1 },
-  { type: 'mesa', col: 10, row: 5, turn: 0 },
+  { type: 'mesa', col: 10, row: 5, turn: 0, display: { model: 'Llibre/llibre.glb', height: 0.09, width: 0.45 } },
   { type: 'libroFeminista', col: 15, row: 5, turn: 2 },
   { type: 'sofa', col: 15, row: 9, turn: 3 },
-  { type: 'mesa', col: 6, row: 14, turn: 0 },
+  { type: 'mesa', col: 6, row: 14, turn: 0, display: { model: 'Pis/Pis.glb', height: 0.55, width: 1.15 } },
   { type: 'sillon', col: 1, row: 15, turn: 1 },
   { type: 'armario', col: 15, row: 15, turn: 2 },
 ];
@@ -63,7 +54,7 @@ export const SETTINGS = Object.freeze({
 });
 export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * TILE });
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
-export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#' || furnitureCells.has(row * 100 + col);
+export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#';
 
 // Posición y rectángulo de suelo de cada mueble (ya girado y pegado a su pared si corresponde).
 export const PROPS = Object.freeze(PLACEMENTS.map((placement) => {

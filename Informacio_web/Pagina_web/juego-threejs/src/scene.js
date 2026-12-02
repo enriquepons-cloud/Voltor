@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-<<<<<<< HEAD
-import { MAP, TILE, SETTINGS, FURNITURE, center } from './core.js';
-=======
 import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
->>>>>>> MS2
 
 const modelLoader = new GLTFLoader();
 const modelCache = new Map();
@@ -91,7 +87,6 @@ function createEnemyTexture() {
 
 export function createScene(canvas, game) {
   const modelLoads = [];
-  const furnitureLoads = [];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // Usar la resolución real, también en las pantallas Retina del Mac.
   renderer.setPixelRatio(pixelRatio());
@@ -142,30 +137,6 @@ export function createScene(canvas, game) {
       wall.updateMatrix();
       walls.push(wall);
     }
-  }
-
-  for (const { col, row, model: path, height, turn, display } of FURNITURE) {
-    const { x, z } = center(col, row);
-    const furniture = new THREE.Group();
-    furniture.position.set(x, 0, z);
-    furniture.rotation.y = turn;
-    scene.add(furniture);
-    const placeholder = box(furniture, 1.3, height, 1.0, 0, height / 2, 0, wallMaterial);
-    const blocker = box(scene, TILE, height, TILE, x, height / 2, z, darkMaterial);
-    blocker.visible = false;
-    walls.push(blocker);
-    const body = loadModel(path, height, undefined, 2.45).then((model) => {
-      furniture.add(model);
-      placeholder.removeFromParent();
-      placeholder.geometry.dispose();
-      return new THREE.Box3().setFromObject(model).max.y;
-    }).catch(() => height);
-    furnitureLoads.push(body.then(async (top) => {
-      if (!display) return;
-      const model = await loadModel(display.model, display.height, undefined, display.width);
-      model.position.y += top;
-      furniture.add(model);
-    }).catch(() => {}));
   }
 
   const texture = createEnemyTexture();
@@ -283,6 +254,15 @@ export function createScene(canvas, game) {
       if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
       return true;
     }).catch(() => false));
+    // Objeto pequeño sobre la mesa (un libro, la maqueta del piso...). Si falla, la mesa se queda sola.
+    if (prop.display) {
+      const { model: path, height, width } = prop.display;
+      modelLoads.push(loadModel(path, height, undefined, width).then((model) => {
+        model.position.y += info.height * info.top;
+        group.add(model);
+        return true;
+      }).catch(() => false));
+    }
   }
 
   // Cuerpo provisional con un torso y dos piernas.
@@ -406,7 +386,6 @@ export function createScene(canvas, game) {
   return {
     renderer, shotEffects, scene, weapon, weaponReady,
     modelsReady: Promise.all(modelLoads),
-    furnitureReady: Promise.all(furnitureLoads),
     reset: clearShots,
     shoot(state) {
       sync(state);
