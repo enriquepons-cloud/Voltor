@@ -142,7 +142,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
-    modelLoads.push(loadModel('malvat.glb', 1.95, 'enemy').then((model) => {
+    modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       // La caja de disparo abarca también los brazos y pies del modelo real.

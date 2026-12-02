@@ -26,7 +26,7 @@ test('el servidor sirve el juego, los modelos y la página principal, y bloquea 
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /^text\/html/);
     assert.equal((await get('/src/main.js')).headers.get('content-type').split(';')[0], 'text/javascript');
-    const model = await get('/assets/Modelos%203D/malvat.glb');
+    const model = await get('/assets/Modelos%203D/Malvats/malvat.glb');
     assert.equal(model.status, 200);
     assert.equal(model.headers.get('content-type'), 'model/gltf-binary');
     assert.equal((await model.arrayBuffer()).byteLength, Number(model.headers.get('content-length')));
