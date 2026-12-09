@@ -366,3 +366,15 @@ test('recoger suministros anota un suceso para el sonido y no lo repite', () => 
   tick(game, 0.05);
   assert.deepEqual(game.events, []);
 });
+
+test('los enemigos encuentran ruta hasta una casilla con mueble sólido y no se quedan quietos', () => {
+  const game = createGame();
+  const enemy = game.enemies[0];
+  for (const prop of PROPS.filter((entry) => PROP_TYPES[entry.type].solid)) {
+    // Un punto libre de la casilla del mueble, por ejemplo junto a su borde.
+    const { x, z } = center(prop.col, prop.row);
+    const free = [[x - 1.3, z], [x + 1.3, z], [x, z - 1.3], [x, z + 1.3]].find(([px, pz]) => canOccupy(px, pz) && Math.floor(px / TILE) === prop.col && Math.floor(pz / TILE) === prop.row);
+    if (!free) continue;
+    assert.ok(findPath(enemy, { x: free[0], z: free[1] }).length > 0, `sin ruta a la casilla de ${prop.type} ${prop.col},${prop.row}`);
+  }
+});
