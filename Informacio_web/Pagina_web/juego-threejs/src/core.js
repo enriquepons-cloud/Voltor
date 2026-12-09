@@ -51,8 +51,10 @@ export const SETTINGS = Object.freeze({
   reloadSeconds: 1.25, fireDelay: 0.24,
   enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
   enemyRadius: 0.32,
-  // Tiradores: no se mueven; disparan si ven al jugador, con retraso al verlo y menos puntería de lejos.
+  // Tiradores: no se mueven; disparan si ven al jugador, con un retraso al verlo.
+  // Puntería: 67 % con el jugador quieto; caminando acierta la mitad y corriendo, mucho menos.
   shooterRange: 16, shooterAim: 0.6, shooterDelay: 1.5, shooterDamage: 8,
+  shooterAccuracy: 0.67, shooterVsWalking: 0.5, shooterVsSprinting: 0.35,
 });
 // Dado de la puntería de los tiradores. Está fuera de `game` para que el estado siga siendo copiable; las pruebas lo sustituyen.
 export const dice = { roll: Math.random };
@@ -267,15 +269,17 @@ function collect(game) {
 }
 
 // Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
-// La probabilidad de acertar baja con la distancia. Cada disparo se anota en `game.enemyShots` para dibujarlo.
-function shooterTurn(game, enemy, dt) {
+// Acierta el 67 % de las veces si el jugador está quieto; moverse lo hace mucho más difícil.
+// Cada disparo se anota en `game.enemyShots` para dibujarlo.
+function shooterTurn(game, enemy, dt, input) {
   const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
   if (distance > SETTINGS.shooterRange || !lineOfSight(enemy, game.player)) { enemy.aim = 0; return; }
   enemy.aim += dt;
   if (enemy.aim < SETTINGS.shooterAim || enemy.cooldown > 0) return;
   enemy.cooldown = SETTINGS.shooterDelay;
-  const chance = Math.max(0.3, Math.min(0.9, 0.95 - distance * 0.04));
-  const hit = dice.roll() < chance;
+  const moving = Boolean(input.forward || input.backward || input.left || input.right);
+  const movement = !moving ? 1 : input.sprint ? SETTINGS.shooterVsSprinting : SETTINGS.shooterVsWalking;
+  const hit = dice.roll() < SETTINGS.shooterAccuracy * movement;
   game.enemyShots.push({ id: enemy.id, hit });
   if (hit) damagePlayer(game, SETTINGS.shooterDamage);
 }
@@ -306,7 +310,7 @@ export function updateGame(game, input, dt) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     if (enemy.type === 'shooter') {
-      shooterTurn(game, enemy, dt);
+      shooterTurn(game, enemy, dt, input);
       if (game.status !== 'playing') break;
       continue;
     }
