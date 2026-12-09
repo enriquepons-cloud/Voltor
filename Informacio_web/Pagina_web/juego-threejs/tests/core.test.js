@@ -166,11 +166,15 @@ test('los suministros solo se recogen al acercarse durante la partida', () => {
   assert.equal(health.active, true); assert.equal(game.player.health, 50);
 });
 
-test('dos impactos por enemigo y victoria solo tras eliminar a todos', () => {
+test('perseguidores aguantan tres impactos, tiradores dos, y la victoria llega al eliminar a todos', () => {
   const game = activeGame();
   for (const enemy of game.enemies) {
-    hitEnemy(game, enemy.id); assert.equal(enemy.hp, 1);
-    assert.equal(game.status, 'playing');
+    const impacts = enemy.type === 'chaser' ? 3 : 2;
+    assert.equal(enemy.hp, impacts);
+    for (let i = 1; i < impacts; i++) {
+      hitEnemy(game, enemy.id); assert.equal(enemy.hp, impacts - i);
+      assert.equal(game.status, 'playing');
+    }
     hitEnemy(game, enemy.id); assert.equal(enemy.hp, 0);
     assert.equal(hitEnemy(game, enemy.id), false);
   }
@@ -214,7 +218,7 @@ test('una nueva partida restaura los recursos y no comparte objetos con la anter
   assert.equal(fresh.player.health, 100); assert.equal(fresh.player.ammo, 5);
   assert.equal(fresh.player.reserve, 10);
   assert.equal(fresh.player.shield, 0);
-  assert.ok(fresh.enemies.every((enemy) => enemy.hp === 2));
+  assert.ok(fresh.enemies.every((enemy) => enemy.hp === (enemy.type === 'chaser' ? 3 : 2)));
   assert.ok(fresh.pickups.every((item) => item.active)); assert.equal(fresh.status, 'ready');
 });
 
@@ -247,18 +251,20 @@ test('el jugador no atraviesa a un enemigo vivo, pero sí puede pasar por uno el
   assert.deepEqual({ x: enemy.x, z: enemy.z }, { x: before.x, z: before.z });
 });
 
-test('un enemigo pegado al jugador ataca con su cadencia: 12 de daño cada 0,95 s', () => {
+test('un enemigo pegado al jugador ataca con su cadencia: 15 de daño cada 0,8 s', () => {
   const game = activeGame();
   const enemy = chaserOf(game);
   game.enemies = [enemy];
   Object.assign(game.player, center(4, 13));
   Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
+  const damage = SETTINGS.enemyDamage;
   updateGame(game, {}, 0.05);
-  assert.equal(game.player.health, 88);
-  tick(game, 0.9);
-  assert.equal(game.player.health, 88);
+  assert.equal(damage, 15);
+  assert.equal(game.player.health, 100 - damage);
+  tick(game, SETTINGS.attackDelay - 0.1);
+  assert.equal(game.player.health, 100 - damage);
   tick(game, 0.1);
-  assert.equal(game.player.health, 76);
+  assert.equal(game.player.health, 100 - 2 * damage);
 });
 
 test('sin balas, el aviso depende de si queda reserva o hay que buscar una caja', () => {
@@ -277,7 +283,7 @@ test('golpear un enemigo inexistente o fuera de partida no cambia nada', () => {
   assert.equal(hitEnemy(game, 99), false);
   game.status = 'paused';
   assert.equal(hitEnemy(game, 0), false);
-  assert.equal(game.enemies[0].hp, 2);
+  assert.equal(game.enemies[0].hp, game.enemies[0].type === 'chaser' ? 3 : 2);
 });
 
 test('con la partida terminada, el tiempo, el movimiento y la munición se congelan', () => {
