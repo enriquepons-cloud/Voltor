@@ -2,12 +2,12 @@
 export const TILE = 3;
 export const MAP = [
   '#################',
-  '#...ES..#...A...#',
+  '#...TS..#...A...#',
   '#.......#.......#',
   '#..##.....S.##..#',
-  '#..##...E...##..#',
+  '#..##...T...##..#',
   '#.......#.......#',
-  '#A..E...#.S.E.H.#',
+  '#A..T...#.S.T.H.#',
   '#.......#.......#',
   '###..#######..###',
   '#...S...........#',
@@ -51,7 +51,11 @@ export const SETTINGS = Object.freeze({
   reloadSeconds: 1.25, fireDelay: 0.24,
   enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
   enemyRadius: 0.32,
+  // Tiradores: no se mueven; disparan si ven al jugador, con retraso al verlo y menos puntería de lejos.
+  shooterRange: 16, shooterAim: 0.6, shooterDelay: 1.5, shooterDamage: 8,
 });
+// Dado de la puntería de los tiradores. Está fuera de `game` para que el estado siga siendo copiable; las pruebas lo sustituyen.
+export const dice = { roll: Math.random };
 export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * TILE });
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
 export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#';
@@ -157,9 +161,12 @@ function pushApart(a, b, minDistance, share) {
 function separateBodies(game) {
   const alive = game.enemies.filter((enemy) => enemy.hp > 0);
   for (let i = 0; i < alive.length; i++) {
-    for (let j = i + 1; j < alive.length; j++) pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, 0.5);
-    // El jugador es el cuerpo `a` con share 0: solo se mueve el enemigo.
-    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, 0);
+    for (let j = i + 1; j < alive.length; j++) {
+      const share = alive[i].type === 'shooter' ? 0 : alive[j].type === 'shooter' ? 1 : 0.5;
+      pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, share);
+    }
+    // El jugador es el cuerpo `a`: con share 0 solo se mueve el enemigo; un tirador no se mueve, así que cede el jugador.
+    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, alive[i].type === 'shooter' ? 1 : 0);
   }
 }
 
@@ -170,11 +177,12 @@ export function createGame() {
   MAP.forEach((line, row) => [...line].forEach((symbol, col) => {
     const position = center(col, row);
     if (symbol === 'P') spawn = position;
-    if (symbol === 'E') enemies.push({ id: enemies.length, ...position, hp: 2, cooldown: 0.8, path: [], pathTimer: 0 });
+    // E = perseguidor cuerpo a cuerpo, T = tirador que no se mueve.
+    if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: 2, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
-  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [] };
+  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
 }
 
 // Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo' y 'shield'.
@@ -258,6 +266,20 @@ function collect(game) {
   }
 }
 
+// Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
+// La probabilidad de acertar baja con la distancia. Cada disparo se anota en `game.enemyShots` para dibujarlo.
+function shooterTurn(game, enemy, dt) {
+  const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
+  if (distance > SETTINGS.shooterRange || !lineOfSight(enemy, game.player)) { enemy.aim = 0; return; }
+  enemy.aim += dt;
+  if (enemy.aim < SETTINGS.shooterAim || enemy.cooldown > 0) return;
+  enemy.cooldown = SETTINGS.shooterDelay;
+  const chance = Math.max(0.3, Math.min(0.9, 0.95 - distance * 0.04));
+  const hit = dice.roll() < chance;
+  game.enemyShots.push({ id: enemy.id, hit });
+  if (hit) damagePlayer(game, SETTINGS.shooterDamage);
+}
+
 export function updateGame(game, input, dt) {
   if (game.status !== 'playing') return;
   dt = Math.max(0, Math.min(dt, 0.05));
@@ -283,6 +305,11 @@ export function updateGame(game, input, dt) {
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    if (enemy.type === 'shooter') {
+      shooterTurn(game, enemy, dt);
+      if (game.status !== 'playing') break;
+      continue;
+    }
     enemy.pathTimer -= dt;
     const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
     if (distance > 1.05) {
