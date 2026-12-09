@@ -171,6 +171,11 @@ function frame(now) {
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
   };
   updateGame(game, input, dt);
+  // Disparos de los tiradores en este fotograma: estela roja y un sonido más suave.
+  for (const shot of game.enemyShots.splice(0)) {
+    view.enemyShot(game, shot);
+    sound.play('shot', 0.5);
+  }
   // Sonidos de los suministros que ha recogido el jugador en este fotograma.
   for (const event of game.events.splice(0)) {
     sound.play(event);
