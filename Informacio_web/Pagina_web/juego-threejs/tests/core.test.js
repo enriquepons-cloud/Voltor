@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center, dice, createGame, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
 
 const activeGame = () => { const game = createGame(); game.status = 'playing'; return game; };
+// Los seis enemigos: cuatro tiradores (ids 0 a 3) y dos perseguidores (ids 4 y 5).
+const chaserOf = (game) => game.enemies.find((enemy) => enemy.type === 'chaser');
+const shooterOf = (game) => game.enemies.find((enemy) => enemy.type === 'shooter');
 const tick = (game, seconds, input = {}) => { for (let i = 0; i < Math.ceil(seconds / 0.05); i++) updateGame(game, input, 0.05); };
 
 test('mapa rectangular, cerrado y con rutas desde todos los enemigos y suministros', () => {
@@ -175,8 +178,8 @@ test('dos impactos por enemigo y victoria solo tras eliminar a todos', () => {
   damagePlayer(game, 100); assert.equal(game.player.health, 100);
 });
 
-test('enemigos respetan muros y llegan al jugador desde todas las zonas', () => {
-  for (let id = 0; id < 6; id++) {
+test('los perseguidores respetan muros y llegan al jugador desde todas las zonas', () => {
+  for (const id of createGame().enemies.filter((enemy) => enemy.type === 'chaser').map((enemy) => enemy.id)) {
     const game = activeGame();
     game.enemies = [game.enemies[id]];
     const enemy = game.enemies[0];
@@ -192,7 +195,7 @@ test('un muro bloquea la línea de visión y los ataques cuerpo a cuerpo', () =>
   const from = center(7, 14); const to = center(9, 14);
   assert.equal(lineOfSight(from, to), false);
   const game = activeGame(); Object.assign(game.player, from);
-  game.enemies = [{ ...game.enemies[0], ...to }];
+  game.enemies = [{ ...chaserOf(game), ...to }];
   tick(game, 1); assert.equal(game.player.health, 100);
 });
 
@@ -217,7 +220,7 @@ test('una nueva partida restaura los recursos y no comparte objetos con la anter
 
 test('los enemigos no se amontonan en el mismo punto', () => {
   const game = activeGame();
-  const [first, second] = game.enemies;
+  const [first, second] = game.enemies.filter((enemy) => enemy.type === 'chaser');
   const spot = center(5, 13);
   Object.assign(first, spot);
   Object.assign(second, spot);
@@ -230,7 +233,7 @@ test('los enemigos no se amontonan en el mismo punto', () => {
 
 test('el jugador no atraviesa a un enemigo vivo, pero sí puede pasar por uno eliminado', () => {
   const game = activeGame();
-  const enemy = game.enemies[0];
+  const enemy = chaserOf(game);
   game.enemies = [enemy];
   Object.assign(game.player, center(4, 13), { yaw: 0 });
   Object.assign(enemy, { x: game.player.x, z: game.player.z - 1.2, cooldown: 99 });
@@ -246,7 +249,7 @@ test('el jugador no atraviesa a un enemigo vivo, pero sí puede pasar por uno el
 
 test('un enemigo pegado al jugador ataca con su cadencia: 12 de daño cada 0,95 s', () => {
   const game = activeGame();
-  const enemy = game.enemies[0];
+  const enemy = chaserOf(game);
   game.enemies = [enemy];
   Object.assign(game.player, center(4, 13));
   Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
@@ -333,7 +336,7 @@ test('los muebles sólidos tapan la vista y los enemigos los rodean para llegar 
   assert.ok(path.length > 0);
   assert.ok(path.every((step) => step.x !== table.x || step.z !== table.z), 'el camino no pasa por la casilla del mueble');
   const game = activeGame();
-  game.enemies = [game.enemies[0]];
+  game.enemies = [chaserOf(game)];
   Object.assign(game.enemies[0], from, { cooldown: 99 });
   Object.assign(game.player, to);
   for (let i = 0; i < 600 && Math.hypot(game.enemies[0].x - to.x, game.enemies[0].z - to.z) > 1.1; i++) updateGame(game, {}, 0.05);
@@ -377,4 +380,125 @@ test('los enemigos encuentran ruta hasta una casilla con mueble sólido y no se 
     if (!free) continue;
     assert.ok(findPath(enemy, { x: free[0], z: free[1] }).length > 0, `sin ruta a la casilla de ${prop.type} ${prop.col},${prop.row}`);
   }
+});
+
+test('hay cuatro tiradores quietos y dos perseguidores, y el mapa no cambia de tamaño', () => {
+  const game = createGame();
+  assert.equal(game.enemies.length, 6);
+  assert.equal(game.enemies.filter((enemy) => enemy.type === 'shooter').length, 4);
+  assert.equal(game.enemies.filter((enemy) => enemy.type === 'chaser').length, 2);
+  assert.ok(game.enemies.every((enemy) => canOccupy(enemy.x, enemy.z, SETTINGS.enemyRadius)));
+});
+
+// Pasillo despejado de la fila 9: el tirador en la casilla (1, 9) y el jugador en (1 + n, 9) se ven sin obstáculos (la casilla 4 tiene un escudo: se evita).
+function shooterDuel(cells) {
+  const game = activeGame();
+  const shooter = shooterOf(game);
+  game.enemies = [shooter];
+  Object.assign(shooter, center(1, 9), { cooldown: 0, aim: 0 });
+  Object.assign(game.player, center(1 + cells, 9));
+  return { game, shooter };
+}
+const withDice = (value, action) => {
+  const roll = dice.roll;
+  dice.roll = () => value;
+  try { action(); } finally { dice.roll = roll; }
+};
+
+test('un tirador no se mueve: ni persigue al jugador ni cede si el jugador lo empuja', () => {
+  const { game, shooter } = shooterDuel(2);
+  withDice(0.999, () => { // falla siempre: así solo se mide el movimiento
+    const start = { x: shooter.x, z: shooter.z };
+    tick(game, 5);
+    assert.deepEqual({ x: shooter.x, z: shooter.z }, start);
+    // El jugador camina contra él: el tirador se queda donde está.
+    Object.assign(game.player, { x: shooter.x + 1.5, z: shooter.z, yaw: Math.PI / 2 });
+    for (let i = 0; i < 20; i++) updateGame(game, { forward: true }, 0.05);
+    assert.deepEqual({ x: shooter.x, z: shooter.z }, start);
+  });
+});
+
+test('un tirador con visión apunta un momento y dispara cada 1,5 s para 8 de daño', () => {
+  const { game, shooter } = shooterDuel(2);
+  assert.ok(lineOfSight(shooter, game.player));
+  withDice(0, () => { // acierta siempre
+    tick(game, 0.5); // todavía apunta
+    assert.equal(game.player.health, 100);
+    assert.equal(game.enemyShots.length, 0);
+    tick(game, 0.2);
+    assert.equal(game.player.health, 92);
+    assert.deepEqual(game.enemyShots, [{ id: shooter.id, hit: true }]);
+    tick(game, 1.3); assert.equal(game.player.health, 92);
+    tick(game, 0.2); assert.equal(game.player.health, 84);
+  });
+});
+
+test('el escudo absorbe el disparo de un tirador antes que la vida', () => {
+  const { game } = shooterDuel(2);
+  game.player.shield = 5;
+  withDice(0, () => { tick(game, 0.8); });
+  assert.equal(game.player.shield, 0);
+  assert.equal(game.player.health, 97);
+});
+
+test('un tirador puede fallar: el disparo se anota pero no hace daño', () => {
+  const { game } = shooterDuel(2);
+  withDice(0.999, () => {
+    tick(game, 2);
+    assert.equal(game.player.health, 100);
+    assert.ok(game.enemyShots.length > 0 && game.enemyShots.every((shot) => shot.hit === false));
+  });
+});
+
+test('de lejos un tirador acierta menos: la probabilidad baja con la distancia', () => {
+  const near = shooterDuel(2); // 6 m
+  const far = shooterDuel(5); // 15 m, dentro del alcance
+  // Una tirada de 0,5 acierta de cerca (probabilidad 0,71) pero falla de lejos (0,35).
+  withDice(0.5, () => { tick(near.game, 0.8); tick(far.game, 0.8); });
+  assert.equal(near.game.player.health, 92);
+  assert.equal(far.game.player.health, 100);
+});
+
+test('un tirador no dispara sin línea de visión, fuera de alcance ni estando muerto', () => {
+  withDice(0, () => {
+    // Sala contigua, con un muro entre los dos.
+    const walled = shooterDuel(0);
+    Object.assign(walled.game.player, center(1, 7));
+    assert.equal(lineOfSight(walled.shooter, walled.game.player), false);
+    tick(walled.game, 4);
+    assert.equal(walled.game.player.health, 100);
+    // Con visión pero fuera de alcance (13 casillas = 39 m).
+    const far = shooterDuel(13);
+    assert.ok(lineOfSight(far.shooter, far.game.player));
+    tick(far.game, 4);
+    assert.equal(far.game.player.health, 100);
+    // Un tirador eliminado no dispara.
+    const dead = shooterDuel(2);
+    dead.shooter.hp = 0;
+    tick(dead.game, 4);
+    assert.equal(dead.game.player.health, 100);
+    assert.equal(dead.game.enemyShots.length, 0);
+  });
+});
+
+test('un tirador pierde la puntería al perder de vista al jugador y vuelve a apuntar al verlo', () => {
+  const { game, shooter } = shooterDuel(2);
+  withDice(0, () => {
+    tick(game, 0.5);
+    assert.ok(shooter.aim > 0);
+    Object.assign(game.player, center(1, 7)); // se esconde tras el muro
+    tick(game, 0.1);
+    assert.equal(shooter.aim, 0);
+    Object.assign(game.player, center(3, 9)); // vuelve a la vista
+    tick(game, 0.5);
+    assert.equal(game.player.health, 100, 'tarda otra vez en apuntar');
+  });
+});
+
+test('un jugador abatido por un tirador pierde la partida', () => {
+  const { game } = shooterDuel(2);
+  game.player.health = 8;
+  withDice(0, () => { tick(game, 1); });
+  assert.equal(game.player.health, 0);
+  assert.equal(game.status, 'lost');
 });
