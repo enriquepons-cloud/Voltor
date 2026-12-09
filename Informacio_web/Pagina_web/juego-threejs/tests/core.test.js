@@ -450,13 +450,53 @@ test('un tirador puede fallar: el disparo se anota pero no hace daño', () => {
   });
 });
 
-test('de lejos un tirador acierta menos: la probabilidad baja con la distancia', () => {
-  const near = shooterDuel(2); // 6 m
-  const far = shooterDuel(5); // 15 m, dentro del alcance
-  // Una tirada de 0,5 acierta de cerca (probabilidad 0,71) pero falla de lejos (0,35).
-  withDice(0.5, () => { tick(near.game, 0.8); tick(far.game, 0.8); });
+// El jugador camina hacia el tirador (a la izquierda): así sigue a la vista y no pasa por el escudo de la casilla 4.
+test('la puntería del tirador es del 67 % con el jugador quieto y baja si camina o corre', () => {
+  const still = shooterDuel(2);
+  const walking = shooterDuel(2);
+  const sprinting = shooterDuel(2);
+  // Tirada de 0,6: acierta quieto (0,67), falla caminando (0,335) y corriendo (0,2345).
+  withDice(0.6, () => {
+    tick(still.game, 0.8);
+    tick(walking.game, 0.8, { left: true });
+    tick(sprinting.game, 0.8, { left: true, sprint: true });
+  });
+  assert.equal(still.game.player.health, 92);
+  assert.equal(walking.game.player.health, 100);
+  assert.equal(sprinting.game.player.health, 100);
+  // Tirada de 0,3: ahora también acierta caminando, pero sigue fallando al correr.
+  const walking2 = shooterDuel(2);
+  const sprinting2 = shooterDuel(2);
+  withDice(0.3, () => {
+    tick(walking2.game, 0.8, { left: true });
+    tick(sprinting2.game, 0.8, { left: true, sprint: true });
+  });
+  assert.equal(walking2.game.player.health, 92);
+  assert.equal(sprinting2.game.player.health, 100);
+});
+
+test('la puntería no depende de la distancia: con el jugador quieto es del 67 % de cerca y de lejos', () => {
+  const near = shooterDuel(2);
+  const far = shooterDuel(5);
+  withDice(0.66, () => { tick(near.game, 0.8); tick(far.game, 0.8); });
   assert.equal(near.game.player.health, 92);
-  assert.equal(far.game.player.health, 100);
+  assert.equal(far.game.player.health, 92);
+  const missNear = shooterDuel(2);
+  const missFar = shooterDuel(5);
+  withDice(0.68, () => { tick(missNear.game, 0.8); tick(missFar.game, 0.8); });
+  assert.equal(missNear.game.player.health, 100);
+  assert.equal(missFar.game.player.health, 100);
+});
+
+test('a la larga el tirador acierta cerca del 67 % de sus disparos', () => {
+  let shots = 0; let hits = 0;
+  for (let i = 0; i < 400; i++) {
+    const { game } = shooterDuel(2);
+    tick(game, 0.8);
+    for (const shot of game.enemyShots) { shots++; if (shot.hit) hits++; }
+  }
+  assert.equal(shots, 400);
+  assert.ok(Math.abs(hits / shots - 0.67) < 0.08, `acierta el ${(100 * hits / shots).toFixed(1)} %`);
 });
 
 test('un tirador no dispara sin línea de visión, fuera de alcance ni estando muerto', () => {
