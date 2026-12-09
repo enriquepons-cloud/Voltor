@@ -38,6 +38,8 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
           if (palette === 'ammo') color.set(0xb08a35);
           // El GLB del enemigo no trae color: se tiñe para que destaque sobre las paredes grises.
           if (palette === 'enemy') color.set(0xb0584a);
+          // Los tiradores (quietos) se tiñen de azul para distinguirlos de los perseguidores rojos.
+          if (palette === 'shooter') color.set(0x5a6bb0);
         }
       });
       model.name = `modelo:${path}`;
@@ -152,7 +154,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
-    modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, 'enemy').then((model) => {
+    modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
       // La caja de disparo abarca también los brazos y pies del modelo real.
@@ -331,6 +333,8 @@ export function createScene(canvas, game) {
   const tracerMaterial = new THREE.MeshBasicMaterial({ color: 0xffdc80 });
   const impactGeometry = new THREE.SphereGeometry(0.065, 8, 6);
   const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xfff1bd });
+  const enemyTracerMaterial = new THREE.MeshBasicMaterial({ color: 0xff5a3c });
+  const enemyImpactMaterial = new THREE.MeshBasicMaterial({ color: 0xffb199 });
   const shots = [];
 
   function showShot(end) {
@@ -342,19 +346,42 @@ export function createScene(canvas, game) {
       start.y *= ratio;
     }
     start.applyQuaternion(camera.quaternion).add(camera.position);
+    addTracer(start, end, tracerMaterial, impactMaterial, 1, 0.14);
+    recoil = 1;
+  }
+
+  // Estela y punto de impacto de un disparo (del jugador o de un tirador).
+  function addTracer(start, end, lineMaterial, pointMaterial, thickness, duration) {
     const direction = end.clone().sub(start);
     const effect = new THREE.Group();
-    const tracer = new THREE.Mesh(tracerGeometry, tracerMaterial);
+    const tracer = new THREE.Mesh(tracerGeometry, lineMaterial);
     tracer.position.copy(start).lerp(end, 0.5);
-    tracer.scale.y = direction.length();
+    tracer.scale.set(thickness, direction.length(), thickness);
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     effect.add(tracer);
-    const impact = new THREE.Mesh(impactGeometry, impactMaterial);
+    const impact = new THREE.Mesh(impactGeometry, pointMaterial);
     impact.position.copy(end);
     effect.add(impact);
     shotEffects.add(effect);
-    shots.push({ effect, remaining: 0.14 });
-    recoil = 1;
+    shots.push({ effect, remaining: duration });
+  }
+
+  // Disparo de un tirador: llega hasta el jugador si acierta y pasa de largo, a un lado, si falla.
+  function showEnemyShot(state, { id, hit }) {
+    const enemy = state.enemies[id];
+    if (!enemy) return;
+    const start = new THREE.Vector3(enemy.x, 1.35, enemy.z);
+    const toPlayer = new THREE.Vector3(camera.position.x - start.x, 0, camera.position.z - start.z).normalize();
+    const end = camera.position.clone();
+    if (hit) {
+      end.y -= 0.2;
+      end.addScaledVector(toPlayer, -0.4); // se corta justo delante de la cámara
+    } else {
+      const side = new THREE.Vector3(-toPlayer.z, 0, toPlayer.x).multiplyScalar((Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8));
+      end.add(side).addScaledVector(toPlayer, 2);
+      end.y += (Math.random() - 0.5) * 0.8;
+    }
+    addTracer(start, end, enemyTracerMaterial, enemyImpactMaterial, 2.5, 0.2);
   }
 
   function clearShots() {
@@ -387,6 +414,7 @@ export function createScene(canvas, game) {
     renderer, shotEffects, scene, weapon, weaponReady,
     modelsReady: Promise.all(modelLoads),
     reset: clearShots,
+    enemyShot: showEnemyShot,
     shoot(state) {
       sync(state);
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
