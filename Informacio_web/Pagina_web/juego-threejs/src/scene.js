@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
 
 const modelLoader = new GLTFLoader();
@@ -51,6 +52,49 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
     modelCache.set(cacheKey, pending);
   }
   return modelCache.get(cacheKey).then((model) => model.clone(true));
+}
+
+// Malo animado (Mixamo): un esqueleto por enemigo, por eso se clona con SkeletonUtils.
+let walkerData;
+function loadWalker(height) {
+  walkerData ??= modelLoader.loadAsync(new URL('AnimacionsMalvat/MalvatCaminantEndevant/malvatCaminantEndevant.glb', modelsURL).href).then(({ scene: model, animations }) => {
+    const clip = animations[0];
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const scale = height / Math.max(bounds.max.y - bounds.min.y, 0.001);
+    // La animación original avanza sola por el espacio; se fija para que el juego mande el movimiento.
+    const hips = clip.tracks.find((track) => /Hips\.position$/.test(track.name));
+    let strideSpeed = 1;
+    if (hips) {
+      const travel = [...hips.values].filter((_, i) => i % 3 === 1);
+      // Metros que avanza el modelo en un ciclo, ya escalado (el esqueleto trabaja en centímetros).
+      strideSpeed = (Math.max(...travel) - Math.min(...travel)) * 0.01 * scale / clip.duration;
+      for (let i = 1; i < hips.values.length; i += 3) hips.values[i] = hips.values[1];
+    }
+    const materials = new Set();
+    model.traverse((part) => {
+      if (part.isSkinnedMesh) part.frustumCulled = false;
+      if (!part.isMesh || !part.material) return;
+      for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
+        if (!materials.has(material) && material.color) {
+          materials.add(material);
+          material.metalness = Math.min(material.metalness ?? 0, 0.15);
+          material.roughness = Math.max(material.roughness ?? 1, 0.65);
+          material.color.set(0xb0584a);
+        }
+      }
+    });
+    return { model, clip, scale, strideSpeed, footY: bounds.min.y };
+  });
+  return walkerData.then(({ model, clip, scale, strideSpeed, footY }) => {
+    const body = cloneSkinned(model);
+    const holder = new THREE.Group();
+    body.scale.multiplyScalar(scale);
+    body.position.y = -footY * scale;
+    holder.add(body);
+    const mixer = new THREE.AnimationMixer(body);
+    mixer.clipAction(clip).play();
+    return { model: holder, mixer, strideSpeed };
+  });
 }
 
 // Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
@@ -153,18 +197,30 @@ export function createScene(canvas, game) {
     const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
-    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null };
-    modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = bounds.getSize(new THREE.Vector3());
-      // La caja de disparo abarca también los brazos y pies del modelo real.
-      hitbox.scale.set(size.x / 0.85, size.y / 1.95, size.z / 0.55);
-      visual.hitboxY = bounds.getCenter(new THREE.Vector3()).y;
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+    const placeModel = (model) => {
+      // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
+      const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
+      hitbox.scale.set(Math.min(size.x, 1.1) / 0.85, size.y / 1.95, Math.min(size.z, 0.8) / 0.55);
+      visual.hitboxY = size.y / 2;
       modelGroup.add(model);
       sprite.visible = false;
+    };
+    const staticModel = () => loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
+      placeModel(model);
       // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
       return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
-    }).catch(() => false));
+    });
+    // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
+    const load = enemy.type === 'chaser'
+      ? loadWalker(1.95).then(({ model, mixer, strideSpeed }) => {
+        placeModel(model);
+        visual.mixer = mixer;
+        visual.strideSpeed = strideSpeed;
+        return true;
+      }).catch(() => staticModel())
+      : staticModel();
+    modelLoads.push(load.catch(() => false));
     return visual;
   });
 
@@ -456,6 +512,15 @@ export function createScene(canvas, game) {
           shotEffects.remove(shots[i].effect);
           shots.splice(i, 1);
         }
+      }
+      // El malo mueve las piernas solo si avanza, y al ritmo de su velocidad real.
+      if (dt > 0) {
+        state.enemies.forEach((enemy, index) => {
+          const visual = enemies[index];
+          const speed = Math.hypot(enemy.x - visual.lastX, enemy.z - visual.lastZ) / dt;
+          visual.lastX = enemy.x; visual.lastZ = enemy.z;
+          if (visual.mixer && enemy.hp > 0 && speed > 0.05) visual.mixer.update(dt * Math.min(speed / visual.strideSpeed, 3));
+        });
       }
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
       recoil = Math.max(0, recoil - dt * 8);

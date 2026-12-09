@@ -36,7 +36,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 ## Reglas
 
-- Elimina a los seis enemigos. Cada uno necesita dos impactos.
+- Elimina a los seis enemigos. Los perseguidores aguantan tres impactos y los tiradores, dos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
 - Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
