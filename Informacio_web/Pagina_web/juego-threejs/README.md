@@ -38,10 +38,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 - Elimina a los seis enemigos. Cada uno necesita dos impactos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
-- Hay dos tipos de enemigos:
-  - **Perseguidores** (rojos, 2): te siguen por el mapa, rodean muros y muebles y hacen 12 de daño al acercarse.
-  - **Tiradores** (azules, 4): se quedan quietos en el sector norte y te disparan cuando te ven, hasta 16 metros y sin muros ni muebles de por medio. Apuntan 0,6 s al verte, disparan cada 1,5 s y quitan 8 de vida (o de escudo). Aciertan menos cuanto más lejos estás: de 6 m, el 71 % de los disparos; a 15 m, el 35 %. Sus disparos se ven como estelas rojas. Ocúltate tras una pared o un mueble para que dejen de dispararte.
-  - Ninguno se amontona con otro, y no puedes atravesarlos mientras estén vivos.
+- Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
 - Los botiquines blancos con cruz verde curan 25 de vida, hasta un máximo de 100. Las cajas amarillas de munición rellenan el cargador (5) y la reserva (10), incluso durante una recarga. Los escudos azules suman 10 puntos, hasta un máximo de 50.
 - Cada disparo muestra brevemente una estela amarilla y un punto de impacto. Se detiene en la primera pared, suelo, techo o enemigo. El daño es instantáneo; la estela es un efecto visual.
@@ -95,14 +92,6 @@ El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillo
 
 ```bash
 npm test
-PLAYWRIGHT_CHANNEL=chrome npm run test:browser
 ```
 
-El segundo comando usa el Chrome instalado. Si el puerto 5173 está ocupado por otro servidor (por ejemplo, uno antiguo con el código sin actualizar), usa `TEST_PORT=5192 npm run test:browser`. Si prefieres el Chromium de Playwright:
-
-```bash
-npx playwright install chromium
-npm run test:browser
-```
-
-`npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`: tipos de archivo (incluido el MP3), redirecciones, bloqueo de rutas fuera de las carpetas y puerto inválido). Las pruebas del navegador comprueban movimiento, colisiones, disparos, recarga, suministros, pausa, victoria, derrota y reinicio. También comprueban los GLB cargados, la pistola y sus disparos, los impactos laterales, la visibilidad al recoger y reiniciar, el acceso desde la página principal (servida por el servidor Node), el límite de píxeles en Retina, el destello de daño, el filtro de saltos del ratón, el botón de carga, los sonidos (que se carguen, que suenen al disparar, recargar y recoger objetos, que los pasos sigan al jugador y que todo se silencie en pausa), los muebles (modelos, colisión, disparos) y el funcionamiento si un modelo o un audio falla. Playwright inicia el servidor durante estas pruebas. Los casos de fin de partida preparan un estado cercano al final para comprobar la transición. Las capturas se guardan en `test-results/`, que está ignorado por Git.
+Solo hacen falta Node.js y Three.js: no se usa ninguna otra librería. `npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`). Lo que depende del navegador (WebGL, ratón, sonido) se comprueba jugando a mano en Chrome.
