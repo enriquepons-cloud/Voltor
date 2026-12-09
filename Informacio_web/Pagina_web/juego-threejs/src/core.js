@@ -1,23 +1,13 @@
 // Reglas y colisiones independientes de WebGL, comprobables con node:test.
 export const TILE = 3;
-// Los muebles ocupan celdas libres fuera de los puntos de aparición.
-export const FURNITURE = [
-  { col: 6, row: 14, model: 'Sofa.glb', height: 1.05, turn: Math.PI / 2 },
-  { col: 10, row: 14, model: 'Armari/Armari.glb', height: 2.1, turn: -Math.PI / 2 },
-  { col: 7, row: 11, model: 'Taula/taula.glb', height: 0.95, turn: 0,
-    display: { model: 'llibre.glb', height: 0.09, width: 0.45 } },
-  { col: 9, row: 11, model: 'Taula/taula.glb', height: 0.95, turn: 0,
-    display: { model: 'Pis/Pis.glb', height: 0.55, width: 1.15 } },
-];
-const furnitureCells = new Set(FURNITURE.map(({ col, row }) => row * 100 + col));
 export const MAP = [
   '#################',
-  '#...ES..#...A...#',
+  '#...TS..#...A...#',
   '#.......#.......#',
   '#..##.....S.##..#',
-  '#..##...E...##..#',
+  '#..##...T...##..#',
   '#.......#.......#',
-  '#A..E...#.S.E.H.#',
+  '#A..T...#.S.T.H.#',
   '#.......#.......#',
   '###..#######..###',
   '#...S...........#',
@@ -36,20 +26,21 @@ export const PROP_TYPES = Object.freeze({
   armario: { size: [2.1, 0.6], height: 2, solid: true, wall: true },
   sofa: { size: [2.2, 0.9], height: 0.9, solid: true, wall: true },
   sillon: { size: [0.95, 1], height: 1, solid: true, wall: false },
-  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false },
+  mesa: { size: [1.75, 1.8], height: 1, solid: true, wall: false, top: 0.91 }, // top = altura del tablero (fracción de height)
   libro: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
   libroFeminista: { size: [0.65, 0.9], height: 0.13, solid: false, wall: false },
 });
+// `display` (opcional) es un objeto pequeño que se coloca sobre el tablero de la mesa.
 // `turn` gira el mueble en cuartos de vuelta: 0 mira hacia +z, 1 hacia +x, 2 hacia -z y 3 hacia -x.
 const PLACEMENTS = [
   { type: 'armario', col: 7, row: 1, turn: 0 },
   { type: 'sillon', col: 14, row: 1, turn: 3 },
   { type: 'libro', col: 10, row: 2, turn: 1 },
   { type: 'sofa', col: 1, row: 3, turn: 1 },
-  { type: 'mesa', col: 10, row: 5, turn: 0 },
+  { type: 'mesa', col: 10, row: 5, turn: 0, display: { model: 'Llibre/llibre.glb', height: 0.09, width: 0.45 } },
   { type: 'libroFeminista', col: 15, row: 5, turn: 2 },
   { type: 'sofa', col: 15, row: 9, turn: 3 },
-  { type: 'mesa', col: 6, row: 14, turn: 0 },
+  { type: 'mesa', col: 6, row: 14, turn: 0, display: { model: 'Pis/Pis.glb', height: 0.55, width: 1.15 } },
   { type: 'sillon', col: 1, row: 15, turn: 1 },
   { type: 'armario', col: 15, row: 15, turn: 2 },
 ];
@@ -60,10 +51,14 @@ export const SETTINGS = Object.freeze({
   reloadSeconds: 1.25, fireDelay: 0.24,
   enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
   enemyRadius: 0.32,
+  // Tiradores: no se mueven; disparan si ven al jugador, con retraso al verlo y menos puntería de lejos.
+  shooterRange: 16, shooterAim: 0.6, shooterDelay: 1.5, shooterDamage: 8,
 });
+// Dado de la puntería de los tiradores. Está fuera de `game` para que el estado siga siendo copiable; las pruebas lo sustituyen.
+export const dice = { roll: Math.random };
 export const center = (col, row) => ({ x: (col + 0.5) * TILE, z: (row + 0.5) * TILE });
 export const cellAt = (x, z) => ({ col: Math.floor(x / TILE), row: Math.floor(z / TILE) });
-export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#' || furnitureCells.has(row * 100 + col);
+export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#';
 
 // Posición y rectángulo de suelo de cada mueble (ya girado y pegado a su pared si corresponde).
 export const PROPS = Object.freeze(PLACEMENTS.map((placement) => {
@@ -139,7 +134,8 @@ export function findPath(from, to) {
     }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = { col: current.col + dx, row: current.row + dz };
-      if (!blockedAt(next.col, next.row) && !parents.has(key(next))) {
+      // La casilla del jugador cuenta como alcanzable aunque tenga un mueble: él puede estar en el hueco libre.
+      if ((!blockedAt(next.col, next.row) || key(next) === key(goal)) && !parents.has(key(next))) {
         parents.set(key(next), current);
         queue.push(next);
       }
@@ -165,9 +161,12 @@ function pushApart(a, b, minDistance, share) {
 function separateBodies(game) {
   const alive = game.enemies.filter((enemy) => enemy.hp > 0);
   for (let i = 0; i < alive.length; i++) {
-    for (let j = i + 1; j < alive.length; j++) pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, 0.5);
-    // El jugador es el cuerpo `a` con share 0: solo se mueve el enemigo.
-    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, 0);
+    for (let j = i + 1; j < alive.length; j++) {
+      const share = alive[i].type === 'shooter' ? 0 : alive[j].type === 'shooter' ? 1 : 0.5;
+      pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, share);
+    }
+    // El jugador es el cuerpo `a`: con share 0 solo se mueve el enemigo; un tirador no se mueve, así que cede el jugador.
+    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, alive[i].type === 'shooter' ? 1 : 0);
   }
 }
 
@@ -178,11 +177,12 @@ export function createGame() {
   MAP.forEach((line, row) => [...line].forEach((symbol, col) => {
     const position = center(col, row);
     if (symbol === 'P') spawn = position;
-    if (symbol === 'E') enemies.push({ id: enemies.length, ...position, hp: 2, cooldown: 0.8, path: [], pathTimer: 0 });
+    // E = perseguidor cuerpo a cuerpo, T = tirador que no se mueve.
+    if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: 2, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
-  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [] };
+  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
 }
 
 // Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo' y 'shield'.
@@ -266,6 +266,20 @@ function collect(game) {
   }
 }
 
+// Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
+// La probabilidad de acertar baja con la distancia. Cada disparo se anota en `game.enemyShots` para dibujarlo.
+function shooterTurn(game, enemy, dt) {
+  const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
+  if (distance > SETTINGS.shooterRange || !lineOfSight(enemy, game.player)) { enemy.aim = 0; return; }
+  enemy.aim += dt;
+  if (enemy.aim < SETTINGS.shooterAim || enemy.cooldown > 0) return;
+  enemy.cooldown = SETTINGS.shooterDelay;
+  const chance = Math.max(0.3, Math.min(0.9, 0.95 - distance * 0.04));
+  const hit = dice.roll() < chance;
+  game.enemyShots.push({ id: enemy.id, hit });
+  if (hit) damagePlayer(game, SETTINGS.shooterDamage);
+}
+
 export function updateGame(game, input, dt) {
   if (game.status !== 'playing') return;
   dt = Math.max(0, Math.min(dt, 0.05));
@@ -291,6 +305,11 @@ export function updateGame(game, input, dt) {
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    if (enemy.type === 'shooter') {
+      shooterTurn(game, enemy, dt);
+      if (game.status !== 'playing') break;
+      continue;
+    }
     enemy.pathTimer -= dt;
     const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
     if (distance > 1.05) {
