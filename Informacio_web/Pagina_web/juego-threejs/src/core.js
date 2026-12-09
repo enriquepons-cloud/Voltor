@@ -130,7 +130,8 @@ export function findPath(from, to) {
     }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = { col: current.col + dx, row: current.row + dz };
-      if (!blockedAt(next.col, next.row) && !parents.has(key(next))) {
+      // La casilla del jugador cuenta como alcanzable aunque tenga un mueble: él puede estar en el hueco libre.
+      if ((!blockedAt(next.col, next.row) || key(next) === key(goal)) && !parents.has(key(next))) {
         parents.set(key(next), current);
         queue.push(next);
       }
