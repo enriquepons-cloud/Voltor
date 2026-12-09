@@ -38,7 +38,10 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 - Elimina a los seis enemigos. Cada uno necesita dos impactos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
-- Los enemigos te persiguen y hacen daño al acercarse. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
+- Hay dos tipos de enemigos:
+  - **Perseguidores** (rojos, 2): te siguen por el mapa, rodean muros y muebles y hacen 12 de daño al acercarse.
+  - **Tiradores** (azules, 4): se quedan quietos en el sector norte y te disparan cuando te ven, hasta 16 metros y sin muros ni muebles de por medio. Apuntan 0,6 s al verte, disparan cada 1,5 s y quitan 8 de vida (o de escudo). Aciertan menos cuanto más lejos estás: de 6 m, el 71 % de los disparos; a 15 m, el 35 %. Sus disparos se ven como estelas rojas. Ocúltate tras una pared o un mueble para que dejen de dispararte.
+  - Ninguno se amontona con otro, y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
 - Los botiquines blancos con cruz verde curan 25 de vida, hasta un máximo de 100. Las cajas amarillas de munición rellenan el cargador (5) y la reserva (10), incluso durante una recarga. Los escudos azules suman 10 puntos, hasta un máximo de 50.
 - Cada disparo muestra brevemente una estela amarilla y un punto de impacto. Se detiene en la primera pared, suelo, techo o enemigo. El daño es instantáneo; la estela es un efecto visual.

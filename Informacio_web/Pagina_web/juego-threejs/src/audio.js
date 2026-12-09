@@ -62,17 +62,20 @@ export const sound = {
   get loaded() {
     return Object.keys(buffers);
   },
-  play(name) {
+  // `gain` (0 a 1) baja el volumen de un sonido concreto, por ejemplo el disparo de un enemigo.
+  play(name, gain = 1) {
     if (!isRunning(name)) return;
     timesPlayed[name] = (timesPlayed[name] ?? 0) + 1;
     const parts = SOUNDS[name].parts;
     const [offset, duration] = parts[timesPlayed[name] % parts.length];
     const audio = createAudio(name);
+    const volume = SOUNDS[name].volume * gain;
+    audio.setVolume(volume);
     audio.offset = offset;
     audio.duration = duration;
     // Pequeño fundido final para que el corte no suene a chasquido.
     const now = listener.context.currentTime;
-    audio.gain.gain.setValueAtTime(SOUNDS[name].volume, now + duration - 0.05);
+    audio.gain.gain.setValueAtTime(volume, now + duration - 0.05);
     audio.gain.gain.linearRampToValueAtTime(0, now + duration);
     const entry = { name, audio };
     audio.onEnded = function () {
