@@ -49,7 +49,8 @@ export const SETTINGS = Object.freeze({
   magazine: 5, reserve: 10, maxReserve: 10,
   maxHealth: 100, healthPickup: 25, maxShield: 50, shieldPickup: 10,
   reloadSeconds: 1.25, fireDelay: 0.24,
-  enemySpeed: 1.5, enemyDamage: 12, attackDelay: 0.95,
+  // Perseguidores: más rápidos, pegan más fuerte y aguantan tres impactos (los tiradores, dos).
+  enemySpeed: 2.4, enemyDamage: 15, attackDelay: 0.8, chaserHealth: 3, shooterHealth: 2,
   enemyRadius: 0.32,
   // Tiradores: no se mueven; disparan si ven al jugador, con un retraso al verlo.
   // Puntería: 67 % con el jugador quieto; caminando acierta la mitad y corriendo, mucho menos.
@@ -180,7 +181,7 @@ export function createGame() {
     const position = center(col, row);
     if (symbol === 'P') spawn = position;
     // E = perseguidor cuerpo a cuerpo, T = tirador que no se mueve.
-    if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: 2, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
+    if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: symbol === 'T' ? SETTINGS.shooterHealth : SETTINGS.chaserHealth, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
@@ -346,6 +347,6 @@ export function updateGame(game, input, dt) {
   separateBodies(game);
   if (game.status === 'playing' && !game.player.ammo && !game.player.reserve && !game.pickups.some((item) => item.active && item.type === 'ammo')) {
     game.status = 'lost';
-    game.result = 'No queda munición. Cada enemigo necesita dos impactos.';
+    game.result = 'No queda munición. Los perseguidores aguantan tres impactos y los tiradores, dos.';
   }
 }
