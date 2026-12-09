@@ -153,7 +153,7 @@ export function createScene(canvas, game) {
     const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
-    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08 };
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null };
     modelLoads.push(loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
@@ -162,10 +162,29 @@ export function createScene(canvas, game) {
       visual.hitboxY = bounds.getCenter(new THREE.Vector3()).y;
       modelGroup.add(model);
       sprite.visible = false;
-      return true;
+      // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
+      return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
     }).catch(() => false));
     return visual;
   });
+
+  // Pistola en la mano de un tirador (el mismo modelo que lleva el jugador). Se mueve y gira con el enemigo.
+  function addEnemyGun(visual) {
+    return loadModel('Pistola/Pistola.glb', 0.3).then((model) => {
+      const bounds = new THREE.Box3().setFromObject(model);
+      const gun = new THREE.Group();
+      gun.name = 'pistola-enemigo';
+      gun.add(model);
+      gun.rotation.y = -Math.PI / 2; // el cañón del modelo apunta a +X y el enemigo mira hacia +Z
+      gun.position.set(0.28, 1.15, 0.3);
+      // Punta del cañón: de aquí sale la estela de sus disparos.
+      const muzzle = new THREE.Object3D();
+      muzzle.position.set(bounds.max.x + 0.01, bounds.max.y - 0.04, (bounds.min.z + bounds.max.z) / 2);
+      gun.add(muzzle);
+      visual.modelGroup.add(gun);
+      visual.muzzle = muzzle;
+    }).catch(() => {});
+  }
 
   const pickups = game.pickups.map((item) => {
     const group = new THREE.Group();
@@ -371,6 +390,11 @@ export function createScene(canvas, game) {
     const enemy = state.enemies[id];
     if (!enemy) return;
     const start = new THREE.Vector3(enemy.x, 1.35, enemy.z);
+    const { muzzle, modelGroup } = enemies[id];
+    if (muzzle) {
+      modelGroup.updateWorldMatrix(true, true);
+      muzzle.getWorldPosition(start); // la estela sale de la pistola
+    }
     const toPlayer = new THREE.Vector3(camera.position.x - start.x, 0, camera.position.z - start.z).normalize();
     const end = camera.position.clone();
     if (hit) {
