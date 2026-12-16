@@ -322,7 +322,7 @@ export function createScene(canvas, game) {
 
     // Pistola en la mano de un tirador (el mismo modelo que lleva el jugador). Se mueve y gira con el enemigo.
     function addEnemyGun(visual) {
-      return loadModel('Pistola/Pistola.glb', 0.3).then((model) => {
+      return loadModel('Pistola/pistolaAColor.glb', 0.3).then((model) => {
         const bounds = new THREE.Box3().setFromObject(model);
         const gun = new THREE.Group();
         gun.name = 'pistola-enemigo';
@@ -632,7 +632,7 @@ export function createScene(canvas, game) {
   weapon.rotation.y = Math.PI / 2 + 0.12;
   handsScene.add(weapon);
   const shotOrigin = new THREE.Vector3(0.16, -0.14, -0.3);
-  const weaponReady = loadModel('Pistola/Pistola.glb', 0.24).then((model) => {
+  const weaponReady = loadModel('Pistola/pistolaAColor.glb', 0.24).then((model) => {
     const bounds = new THREE.Box3().setFromObject(model);
     weapon.add(model);
     weapon.updateMatrixWorld(true);

@@ -59,7 +59,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - `server.mjs`: servidor local del juego, de los modelos GLB y de la página principal del repositorio.
 - `tests/`: pruebas de funcionamiento.
 
-El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se ha exportado `Armes/pistola.blend1` a `Pistola/Pistola.glb`, conservando el archivo original. Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
+El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se usa `Pistola/pistolaAColor.glb`, la versión pintada de `Pistola/Pistola.glb` (exportada de `Armes/pistola.blend1`, que se conserva). Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
 
 El botón Jugar se activa cuando todos los modelos han cargado (o han fallado); si tardan más de 8 segundos se puede jugar igualmente. En pantallas Retina el dibujo se limita a 2 píxeles por punto para mantener los 60 fotogramas, y los saltos enormes de ratón que a veces envía Chrome en Mac al capturarlo se ignoran.
 
