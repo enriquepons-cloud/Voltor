@@ -85,16 +85,41 @@ function loadWalker(height) {
     });
     return { model, clip, scale, strideSpeed, footY: bounds.min.y };
   });
-  return walkerData.then(({ model, clip, scale, strideSpeed, footY }) => {
+  return Promise.all([walkerData, loadDeathClip().catch(() => null)]).then(([{ model, clip, scale, strideSpeed, footY }, deathClip]) => {
     const body = cloneSkinned(model);
     const holder = new THREE.Group();
     body.scale.multiplyScalar(scale);
     body.position.y = -footY * scale;
     holder.add(body);
     const mixer = new THREE.AnimationMixer(body);
-    mixer.clipAction(clip).play();
-    return { model: holder, mixer, strideSpeed };
+    const walk = mixer.clipAction(clip);
+    walk.play();
+    let death = null;
+    if (deathClip) {
+      death = mixer.clipAction(deathClip);
+      death.setLoop(THREE.LoopOnce, 1);
+      death.clampWhenFinished = true;
+    }
+    return { model: holder, mixer, strideSpeed, walk, death };
   });
+}
+
+// Animación de morir (mismo esqueleto Mixamo que el malo que camina).
+let deathData;
+function loadDeathClip() {
+  deathData ??= modelLoader.loadAsync(new URL('AnimacionsMalvat/MalvatMorint/MalvatMorint.glb', modelsURL).href).then(({ animations }) => {
+    const clip = animations[0];
+    // Solo se deja la caída: el desplazamiento lateral metería el cuerpo dentro de las paredes.
+    const hips = clip.tracks.find((track) => /Hips\.position$/.test(track.name));
+    if (hips) {
+      for (let i = 0; i < hips.values.length; i += 3) {
+        hips.values[i] = hips.values[0];
+        hips.values[i + 1] = hips.values[1];
+      }
+    }
+    return clip;
+  });
+  return deathData;
 }
 
 // Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
@@ -197,7 +222,7 @@ export function createScene(canvas, game) {
     const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
-    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, walk: null, death: null, dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
     const placeModel = (model) => {
       // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
       const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
@@ -213,9 +238,11 @@ export function createScene(canvas, game) {
     });
     // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
     const load = enemy.type === 'chaser'
-      ? loadWalker(1.95).then(({ model, mixer, strideSpeed }) => {
+      ? loadWalker(1.95).then(({ model, mixer, strideSpeed, walk, death }) => {
         placeModel(model);
         visual.mixer = mixer;
+        visual.walk = walk;
+        visual.death = death;
         visual.strideSpeed = strideSpeed;
         return true;
       }).catch(() => staticModel())
@@ -478,11 +505,12 @@ export function createScene(canvas, game) {
     state.enemies.forEach((enemy, index) => {
       const visual = enemies[index];
       visual.sprite.visible = enemy.hp > 0 && visual.modelGroup.children.length === 0;
-      visual.modelGroup.visible = enemy.hp > 0 && visual.modelGroup.children.length > 0;
+      // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
+      visual.modelGroup.visible = (enemy.hp > 0 || visual.dying) && visual.modelGroup.children.length > 0;
       enemies[index].sprite.position.set(enemy.x, 1.08, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
-      // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding.
-      visual.modelGroup.rotation.y = Math.atan2(state.player.x - enemy.x, state.player.z - enemy.z);
+      // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding (muerto ya no gira).
+      if (enemy.hp > 0) visual.modelGroup.rotation.y = Math.atan2(state.player.x - enemy.x, state.player.z - enemy.z);
       visual.hitbox.position.set(enemy.x, visual.hitboxY, enemy.z);
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
     });
@@ -520,8 +548,25 @@ export function createScene(canvas, game) {
           const speed = Math.hypot(enemy.x - visual.lastX, enemy.z - visual.lastZ) / dt;
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
           if (visual.mixer && enemy.hp > 0 && speed > 0.05) visual.mixer.update(dt * Math.min(speed / visual.strideSpeed, 3));
+          if (visual.dying) visual.mixer.update(dt);
         });
       }
+      // Al morir empieza la caída; al reiniciar la partida vuelve a caminar.
+      state.enemies.forEach((enemy, index) => {
+        const visual = enemies[index];
+        if (!visual.death) return;
+        if (enemy.hp <= 0 && !visual.dying) {
+          visual.dying = true;
+          visual.walk.stop();
+          visual.death.reset().play();
+          visual.mixer.update(0);
+        } else if (enemy.hp > 0 && visual.dying) {
+          visual.dying = false;
+          visual.death.stop();
+          visual.walk.reset().play();
+          visual.mixer.update(0);
+        }
+      });
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
       recoil = Math.max(0, recoil - dt * 8);
       weapon.position.z = weaponRestZ + recoil * 0.04;
