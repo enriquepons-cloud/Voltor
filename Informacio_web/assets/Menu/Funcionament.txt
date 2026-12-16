@@ -1,0 +1,4 @@
+El menú es un sobre (sobre.png).
+Quan l'usuari apropa i deixa el mouse a sobre del sobre, aquest fa l'animacio (sobre_hower.mp4), i si es queda a sobre es queda amb la imatge (sobre_hower_image.png).
+Si l'usuari clica el sobre, aquest fa l'animacio (sobre_clicat.mp4) i seguidament comença el video de la intro.
+Si l'usuari aparta el ratoli del sobre, es fa l'animacio (sobre_unhower.mp4) i es deixa l'imatge de (sobre.png)
