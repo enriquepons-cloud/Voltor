@@ -106,6 +106,14 @@ h2 span {
 .datos-juego span {
   font: bold 12px "Courier New", monospace;
 }
+.video-intro {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+  border: 3px solid;
+  border-color: #a0a098 #292926 #292926 #a0a098;
+}
 .boton {
   padding: 12px 28px;
   background: #92251c;

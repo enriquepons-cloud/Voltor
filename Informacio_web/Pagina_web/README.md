@@ -2,7 +2,7 @@
 
 Página en HTML y CSS, decorada con paneles grises y detalles rojos como el juego, para presentar el proyecto y explicar sus controles. No necesita JavaScript.
 
-- `index.html`: historia, enlace al juego y controles.
+- `index.html`: historia, vídeo de la intro, enlace al juego y controles.
 - `styles.css`: estilos con tonos grises, bordes de panel y detalles rojos.
 - `juego-threejs/`: prototipo del juego y sus instrucciones de ejecución.
 
