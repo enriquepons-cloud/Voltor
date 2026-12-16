@@ -36,7 +36,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 ## Reglas
 
-- Elimina a los seis enemigos. Los perseguidores aguantan tres impactos y los tiradores, dos.
+- Elimina a los seis enemigos o escapa: coge la llave (sala del noroeste, vigilada por tiradores) y pisa el botón de salida del sur. Los perseguidores aguantan tres impactos y los tiradores, dos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
 - Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
@@ -63,7 +63,7 @@ El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y 
 
 El botón Jugar se activa cuando todos los modelos han cargado (o han fallado); si tardan más de 8 segundos se puede jugar igualmente. En pantallas Retina el dibujo se limita a 2 píxeles por punto para mantener los 60 fotogramas, y los saltos enormes de ratón que a veces envía Chrome en Mac al capturarlo se ignoran.
 
-Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el equipo: `Malvats/malvat.glb`, `Farmaciola/Farmaciola.glb`, `Escut/Escut.glb` y `CaixaBales/CaixaBala.glb`. Los enemigos giran para mirar al jugador. Si un modelo no carga, aparece su figura provisional; si falla la pistola, se mantienen las manos y se puede seguir disparando. El servidor local sirve los modelos desde `Informacio_web/assets/Modelos 3D/`; no hace falta copiarlos a otra carpeta. El archivo de la llave no se usa porque el juego aún no tiene mecánica de llaves.
+Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el equipo: `Malvats/malvat.glb`, `Farmaciola/Farmaciola.glb`, `Escut/Escut.glb` y `CaixaBales/CaixaBala.glb`. Los enemigos giran para mirar al jugador. Si un modelo no carga, aparece su figura provisional; si falla la pistola, se mantienen las manos y se puede seguir disparando. El servidor local sirve los modelos desde `Informacio_web/assets/Modelos 3D/`; no hace falta copiarlos a otra carpeta. La llave (`Clau/Clau.glb`) y el botón (`Boto/boto.glb` y `boto_presionat.glb`) abren la salida.
 
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
@@ -75,7 +75,7 @@ No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. 
 
 Los audios del equipo están en `Informacio_web/assets/Audios/` y se sirven igual que los modelos. Suenan el disparo (`Dispar.mp3`, con dos disparos que se alternan), la recarga (`Recarregar.mp3`), los pasos en bucle mientras caminas y más rápidos al correr (`Pasos.mp3`) y la recogida de munición, botiquín y escudo (`Agafar municio.mp3`, `Curació.mp3`, `Posar armadura.mp3`). Coger una caja de munición durante una recarga corta el sonido de recarga. Todo se silencia al pausar.
 
-El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librerías añadidas. Los MP3 tienen silencios y varios sonidos seguidos, así que `src/audio.js` reproduce solo el trozo útil de cada uno (`offset` y `duration`, en segundos) y no hace falta recortarlos. El navegador solo permite sonido tras un clic, por eso el audio se crea al pulsar Jugar. Si un archivo falla, el juego sigue en silencio. `Obrint porta.mp3` aún no se usa porque el juego no tiene puertas.
+El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librerías añadidas. Los MP3 tienen silencios y varios sonidos seguidos, así que `src/audio.js` reproduce solo el trozo útil de cada uno (`offset` y `duration`, en segundos) y no hace falta recortarlos. El navegador solo permite sonido tras un clic, por eso el audio se crea al pulsar Jugar. Si un archivo falla, el juego sigue en silencio. `Obrint porta.mp3` suena al pulsar el botón de salida con la llave.
 
 ## Muebles
 
@@ -86,7 +86,7 @@ El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillo
 - Los libros son decoración baja: no bloquean ni el paso ni los disparos.
 - Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
 - Las dos mesas llevan un objeto encima (`display` en `PLACEMENTS`): un libro y la maqueta del piso (`Pis`). Son solo decoración: no bloquean el paso ni los disparos.
-- `Sofa.glb` pesa 14,5 MB y tiene más de 200.000 triángulos. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender. `Pis.glb` (el piso) y `Clau.glb` aún no se usan.
+- `Sofa.glb` pesa 14,5 MB y tiene más de 200.000 triángulos. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender.
 
 ## Pruebas
 

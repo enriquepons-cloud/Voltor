@@ -127,7 +127,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'Elimina a los seis enemigos y evita quedarte sin vida.';
+    description.textContent = 'Elimina a los seis enemigos o coge la llave y pulsa el botón para escapar.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
