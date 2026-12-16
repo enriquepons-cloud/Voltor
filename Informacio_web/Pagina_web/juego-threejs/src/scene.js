@@ -99,11 +99,17 @@ function loadMutant(height) {
   const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
   mutantData ??= Promise.all([load(MUTANT_BASE), ...Object.values(MUTANT_CLIPS).map(load)]).then(([model, ...sources]) => {
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> origin/MS3
     // El FBX trae la luz y la cámara de la escena de Blender (una luz de intensidad 1000 que lo dejaba todo blanco): fuera.
     const extras = [];
     model.traverse((part) => { if (part.isLight || part.isCamera) extras.push(part); });
     extras.forEach((part) => part.removeFromParent());
+<<<<<<< HEAD
+>>>>>>> origin/MS3
+=======
 >>>>>>> origin/MS3
     const clips = {};
     let runTravel = 0;
@@ -271,7 +277,11 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
 <<<<<<< HEAD
+<<<<<<< HEAD
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+=======
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+>>>>>>> origin/MS3
 =======
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
 >>>>>>> origin/MS3
@@ -625,7 +635,12 @@ export function createScene(canvas, game) {
       visual.sprite.visible = enemy.hp > 0 && visual.modelGroup.children.length === 0;
       // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
 <<<<<<< HEAD
+<<<<<<< HEAD
       visual.modelGroup.visible = (enemy.hp > 0 || visual.dying) && visual.modelGroup.children.length > 0;
+=======
+      // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
+      visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
+>>>>>>> origin/MS3
 =======
       // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
       visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
@@ -691,7 +706,10 @@ export function createScene(canvas, game) {
             to.crossFadeFrom(visual.actions[visual.current], 0.2, false);
             visual.current = next;
 <<<<<<< HEAD
+<<<<<<< HEAD
             visual.dying = next === 'death';
+=======
+>>>>>>> origin/MS3
 =======
 >>>>>>> origin/MS3
           }
