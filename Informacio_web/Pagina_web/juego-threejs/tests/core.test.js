@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, LEVEL_COUNT, center, dice, createGame, nextLevel, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, LEVEL_COUNT, LEVELS, center, dice, createGame, nextLevel, canOccupy, moveBody, findPath, lineOfSight, fire, hitEnemy, damagePlayer, startReload, updateGame } from '../src/core.js';
+import { ESCENARIS } from '../src/escenaris.js';
 
-const activeGame = () => { const game = createGame(); game.status = 'playing'; return game; };
+// Casi todas las pruebas usan el primer nivel de bloques (el 1; el 0 es el piso de Eric).
+const activeGame = () => { const game = createGame(1); game.status = 'playing'; return game; };
 // Los seis enemigos: cuatro tiradores (ids 0 a 3) y dos perseguidores (ids 4 y 5).
 const chaserOf = (game) => game.enemies.find((enemy) => enemy.type === 'chaser');
 const shooterOf = (game) => game.enemies.find((enemy) => enemy.type === 'shooter');
 const tick = (game, seconds, input = {}) => { for (let i = 0; i < Math.ceil(seconds / 0.05); i++) updateGame(game, input, 0.05); };
 
 test('mapa rectangular, cerrado y con rutas desde todos los enemigos y suministros', () => {
-  const game = createGame();
+  const game = createGame(1);
   assert.equal(game.enemies.length, 6);
   const closed = (cell) => cell === '#' || cell === 'D'; // el borde es pared o la puerta de salida
   assert.ok(MAP.every((row) => row.length === MAP[0].length && closed(row[0]) && closed(row.at(-1))));
@@ -184,7 +186,7 @@ test('perseguidores aguantan tres impactos, tiradores dos, y la victoria llega a
 });
 
 test('los perseguidores respetan muros y llegan al jugador desde todas las zonas', () => {
-  for (const id of createGame().enemies.filter((enemy) => enemy.type === 'chaser').map((enemy) => enemy.id)) {
+  for (const id of createGame(1).enemies.filter((enemy) => enemy.type === 'chaser').map((enemy) => enemy.id)) {
     const game = activeGame();
     game.enemies = [game.enemies[id]];
     const enemy = game.enemies[0];
@@ -219,7 +221,7 @@ test('derrota por vida cero; quedarse sin munición no hace perder', () => {
 
 test('una nueva partida restaura los recursos y no comparte objetos con la anterior', () => {
   const old = activeGame(); damagePlayer(old, 99); old.enemies[0].hp = 0; old.pickups[0].active = false;
-  const fresh = createGame();
+  const fresh = createGame(1);
   assert.equal(fresh.player.health, 100); assert.equal(fresh.player.ammo, 5);
   assert.equal(fresh.player.reserve, 10);
   assert.equal(fresh.player.shield, 0);
@@ -304,7 +306,7 @@ test('con la partida terminada, el tiempo, el movimiento y la munición se conge
 });
 
 test('los muebles están dentro del mapa, sobre casillas libres y sin tapar enemigos ni suministros', () => {
-  const game = createGame();
+  const game = createGame(1);
   assert.ok(PROPS.length >= 8);
   for (const prop of PROPS) {
     assert.ok(PROP_TYPES[prop.type], `tipo desconocido: ${prop.type}`);
@@ -382,7 +384,7 @@ test('recoger suministros anota un suceso para el sonido y no lo repite', () => 
 });
 
 test('los enemigos encuentran ruta hasta una casilla con mueble sólido y no se quedan quietos', () => {
-  const game = createGame();
+  const game = createGame(1);
   const enemy = game.enemies[0];
   for (const prop of PROPS.filter((entry) => PROP_TYPES[entry.type].solid)) {
     // Un punto libre de la casilla del mueble, por ejemplo junto a su borde.
@@ -394,7 +396,7 @@ test('los enemigos encuentran ruta hasta una casilla con mueble sólido y no se 
 });
 
 test('hay cuatro tiradores quietos y dos perseguidores, y el mapa no cambia de tamaño', () => {
-  const game = createGame();
+  const game = createGame(1);
   assert.equal(game.enemies.length, 6);
   assert.equal(game.enemies.filter((enemy) => enemy.type === 'shooter').length, 4);
   assert.equal(game.enemies.filter((enemy) => enemy.type === 'chaser').length, 2);
@@ -573,7 +575,7 @@ test('la llave se recoge al pasar por encima, una sola vez, y anota su sonido', 
 // Pone al jugador delante de la puerta, pegado a ella.
 const atDoor = (game) => Object.assign(game.player, { x: game.door.x + game.door.nx * (TILE / 2 + SETTINGS.radius + 0.05), z: game.door.z + game.door.nz * (TILE / 2 + SETTINGS.radius + 0.05) });
 
-test('el botón abre la puerta del nivel 1 aunque no tengas la llave', () => {
+test('el botón abre la puerta del sector 7 aunque no tengas la llave', () => {
   const game = activeGame(); game.enemies = [];
   assert.ok(game.door && game.button && game.door.open === false);
   Object.assign(game.player, { x: game.button.x, z: game.button.z });
@@ -583,22 +585,22 @@ test('el botón abre la puerta del nivel 1 aunque no tengas la llave', () => {
   assert.equal(game.status, 'playing');
 });
 
-test('puerta del nivel 1: cerrada avisa del botón y abierta sin llave no deja pasar', () => {
+test('puerta del sector 7: cerrada avisa del botón y abierta sin llave no deja pasar', () => {
   const game = activeGame(); game.enemies = [];
   assert.ok(findPath(game.player, { x: game.door.x + game.door.nx * TILE, z: game.door.z + game.door.nz * TILE }).length > 0);
   atDoor(game); updateGame(game, {}, 0.05);
-  assert.equal(game.level, 0); assert.match(game.notice, /botón/);
+  assert.equal(game.level, 1); assert.match(game.notice, /botón/);
   game.button.pressed = game.door.open = true;
   updateGame(game, {}, 0.05);
-  assert.equal(game.level, 0); assert.match(game.notice, /llave/);
+  assert.equal(game.level, 1); assert.match(game.notice, /llave/);
 });
 
-test('con la puerta abierta y la llave se pasa al nivel 2 conservando vida, balas y llave', () => {
+test('con la puerta abierta y la llave se pasa al sector 8 conservando vida, balas y llave', () => {
   const game = activeGame(); game.enemies = [];
   Object.assign(game.player, { hasKey: true, health: 60, shield: 20, ammo: 2, reserve: 7 });
   game.button.pressed = game.door.open = true; game.kills = 3;
   atDoor(game); updateGame(game, {}, 0.05);
-  assert.equal(game.level, 1); assert.equal(game.status, 'playing');
+  assert.equal(game.level, 2); assert.equal(game.status, 'playing');
   assert.equal(game.button, null); assert.equal(game.door.open, false);
   assert.deepEqual([game.player.health, game.player.shield, game.player.ammo, game.player.reserve, game.player.hasKey], [60, 20, 2, 7, true]);
   assert.equal(game.kills, 0);
@@ -614,22 +616,22 @@ test('coger la llave después del botón te manda a la puerta', () => {
   assert.match(game.notice, /puerta/); assert.doesNotMatch(game.notice, /botón/);
 });
 
-test('una recarga empezada antes de la puerta termina en el nivel 2', () => {
+test('una recarga empezada antes de la puerta termina en el nivel siguiente', () => {
   const game = activeGame(); game.enemies = [];
   Object.assign(game.player, { hasKey: true, ammo: 0, reserve: 7 });
   game.button.pressed = game.door.open = true;
   assert.equal(startReload(game), true);
   atDoor(game); updateGame(game, {}, 0.05);
-  assert.equal(game.level, 1); assert.ok(game.reload > 0);
+  assert.equal(game.level, 2); assert.ok(game.reload > 0);
   game.enemies = [];
   tick(game, SETTINGS.reloadSeconds);
   assert.equal(game.player.ammo, 5); assert.equal(game.player.reserve, 2);
-  createGame();
+  createGame(1);
 });
 
-test('desde el muro de al lado del hueco no se cruza la puerta (en los dos niveles)', () => {
-  for (const level of [0, 1]) {
-    const game = activeGame(); if (level) nextLevel(game);
+test('desde el muro de al lado del hueco no se cruza la puerta (en los dos sectores)', () => {
+  for (const level of [1, 2]) {
+    const game = activeGame(); if (level === 2) nextLevel(game);
     game.enemies = []; game.player.hasKey = true;
     if (game.button) game.button.pressed = game.door.open = true;
     const { door } = game;
@@ -639,14 +641,14 @@ test('desde el muro de al lado del hueco no se cruza la puerta (en los dos nivel
     updateGame(game, {}, 0.05);
     assert.equal(game.level, level); assert.equal(game.status, 'playing');
     atDoor(game); updateGame(game, {}, 0.05);
-    assert.ok(level ? game.status === 'won' : game.level === 1);
+    assert.equal(game.level, level + 1);
   }
-  createGame();
+  createGame(1);
 });
 
-test('el nivel 2 es cerrado, sin llave ni botón, con rutas a todo y muebles sobre suelo libre', () => {
-  const game = createGame(); nextLevel(game);
-  assert.equal(LEVEL_COUNT, 2);
+test('el sector 8 es cerrado, sin llave ni botón, con rutas a todo y muebles sobre suelo libre', () => {
+  const game = createGame(1); nextLevel(game);
+  assert.equal(LEVEL_COUNT, 4);
   const closed = (cell) => cell === '#' || cell === 'D';
   assert.ok(MAP.every((row) => row.length === MAP[0].length && closed(row[0]) && closed(row.at(-1))));
   assert.ok([...MAP[0], ...MAP.at(-1)].every(closed));
@@ -656,18 +658,18 @@ test('el nivel 2 es cerrado, sin llave ni botón, con rutas a todo y muebles sob
     assert.ok(findPath(object, game.player).length > 0);
   }
   for (const prop of PROPS) assert.equal(MAP[prop.row][prop.col], '.', `${prop.type} (${prop.col},${prop.row})`);
-  createGame(); // deja el nivel 1 para las demás pruebas
+  createGame(1); // deja el sector 7 para las demás pruebas
 });
 
-test('en el nivel 2 la llave abre la última puerta y se gana; sin llave solo avisa', () => {
+test('en el sector 8 la llave abre la puerta y lleva a la cueva del casero; sin llave solo avisa', () => {
   const game = activeGame(); nextLevel(game); game.enemies = [];
   atDoor(game); updateGame(game, {}, 0.05);
-  assert.equal(game.status, 'playing'); assert.match(game.notice, /llave/);
+  assert.equal(game.status, 'playing'); assert.equal(game.level, 2); assert.match(game.notice, /llave/);
   game.player.hasKey = true;
   updateGame(game, {}, 0.05);
-  assert.equal(game.status, 'won'); assert.equal(game.door.open, true);
-  assert.ok(game.events.includes('door')); assert.match(game.result, /escapado/);
-  createGame();
+  assert.equal(game.level, 3); assert.equal(game.status, 'playing');
+  assert.ok(game.events.includes('door')); assert.match(game.notice, /casero/);
+  createGame(1);
 });
 
 test('una partida nueva devuelve la llave a su sitio y el botón sin pulsar', () => {
@@ -675,10 +677,125 @@ test('una partida nueva devuelve la llave a su sitio y el botón sin pulsar', ()
   game.player.hasKey = true; game.button.pressed = true;
   game.pickups.find((item) => item.type === 'key').active = false;
   nextLevel(game);
-  const fresh = createGame();
-  assert.equal(fresh.level, 0);
+  const fresh = createGame(1);
+  assert.equal(fresh.level, 1);
   assert.equal(fresh.player.hasKey, false);
   assert.equal(fresh.button.pressed, false);
   assert.equal(fresh.door.open, false);
   assert.ok(fresh.pickups.find((item) => item.type === 'key').active);
+});
+
+// ----- ESCENARIOS DE ERIC: el piso (nivel 1) y la cueva del casero (último nivel) -----
+test('el juego empieza en el piso de Eric y termina en la cueva del casero', () => {
+  assert.deepEqual(LEVELS.map((level) => level.scenario || 'bloques'), ['pis', 'bloques', 'bloques', 'boss']);
+  const game = createGame();
+  assert.equal(game.level, 0); assert.equal(game.player.hasKey, false);
+  assert.equal(game.door.kind, 'free'); assert.equal(game.button, null);
+  createGame(1);
+});
+
+test('en los escenarios todo cabe y se llega a todo andando, y los muebles no se meten en las paredes', () => {
+  for (const level of [0, 3]) {
+    const game = createGame(level);
+    assert.ok(canOccupy(game.player.x, game.player.z), `inicio del nivel ${level}`);
+    for (const enemy of game.enemies) {
+      assert.ok(canOccupy(enemy.x, enemy.z, SETTINGS.enemyRadius), `${enemy.type} del nivel ${level}`);
+      assert.ok(findPath(enemy, game.player).length > 0, `camino del ${enemy.type} del nivel ${level}`);
+    }
+    for (const item of game.pickups) {
+      assert.ok(canOccupy(item.x, item.z), `${item.type} del nivel ${level}`);
+      assert.ok(findPath(item, game.player).length > 0, `camino al ${item.type} del nivel ${level}`);
+    }
+    // Ninguna pared cruza el rectángulo de un mueble (ni por los bordes ni por dentro).
+    const { walls } = ESCENARIS[LEVELS[level].scenario];
+    const inside = (prop, x, z) => Math.abs(x - prop.x) <= prop.halfX && Math.abs(z - prop.z) <= prop.halfZ;
+    for (const prop of PROPS) {
+      for (const [x1, z1, x2, z2] of walls) {
+        for (let t = 0; t <= 1; t += 0.05) assert.ok(!inside(prop, x1 + (x2 - x1) * t, z1 + (z2 - z1) * t), `${prop.type} del nivel ${level}`);
+      }
+    }
+  }
+  createGame(1);
+});
+
+test('las paredes del piso paran al jugador y tapan la vista', () => {
+  const game = createGame(0);
+  const start = { x: game.player.x, z: game.player.z };
+  // Hacia el oeste hay una pared a menos de 3 m: andar 6 m no la atraviesa.
+  moveBody(game.player, -6, 0);
+  assert.ok(game.player.x > 0.3 && game.player.x < start.x);
+  assert.ok(!canOccupy(game.player.x - 0.2, game.player.z));
+  // El tirador del despacho no ve el punto de inicio: hay tabiques en medio.
+  const shooter = game.enemies.find((enemy) => enemy.type === 'shooter');
+  assert.equal(lineOfSight(shooter, start), false);
+  createGame(1);
+});
+
+test('la puerta del piso se cruza sin llave y lleva al sector 7', () => {
+  const game = createGame(0); game.status = 'playing'; game.enemies = [];
+  const { door } = game;
+  Object.assign(game.player, { x: door.fx + door.nx * (SETTINGS.radius + 0.1), z: door.fz + door.nz * (SETTINGS.radius + 0.1) });
+  assert.ok(canOccupy(game.player.x, game.player.z));
+  updateGame(game, {}, 0.05);
+  assert.equal(game.level, 1); assert.equal(game.status, 'playing');
+  assert.ok(game.button && game.door.kind === 'button');
+  createGame(1);
+});
+
+test('el casero aguanta doce impactos, pega más fuerte y al caer se gana la partida', () => {
+  const game = createGame(3); game.status = 'playing';
+  const boss = game.enemies.find((enemy) => enemy.type === 'boss');
+  assert.equal(game.door, null);
+  assert.equal(boss.hp, SETTINGS.bossHealth);
+  assert.ok(boss.damage > SETTINGS.enemyDamage && boss.reach > 1.3);
+  for (let i = 0; i < SETTINGS.bossHealth - 1; i++) hitEnemy(game, boss.id);
+  assert.equal(game.status, 'playing');
+  hitEnemy(game, boss.id);
+  assert.equal(game.status, 'won'); assert.match(game.result, /casero/);
+  createGame(1);
+});
+
+test('las estalagmitas de la cueva bloquean el paso y el hueco de la entrada no deja salir', () => {
+  const game = createGame(3);
+  // Rincón noroeste: lleno de estalagmitas.
+  assert.equal(canOccupy(2.5, 2.5), false);
+  // Centro de la cueva: libre.
+  assert.ok(canOccupy(12.6, 7.6));
+  // Andar hacia el este por el hueco de la entrada no saca al jugador de la cueva.
+  moveBody(game.player, 5, 0);
+  assert.ok(game.player.x < 24.6);
+  createGame(1);
+});
+
+test('en el piso, cada perseguidor llega a pegar al jugador aunque esté junto a un objeto (no se atasca)', () => {
+  // (6.5, 5.27): al otro lado de un tabique fino, a menos de un metro del perseguidor (caso de Codex).
+  for (const [x, z] of [[6.1, 0.9], [8.35, 9], [5.76, 4.25], [2.35, 3.1], [5.76, 11.6], [6.5, 5.27]]) {
+    for (const id of createGame(0).enemies.filter((enemy) => enemy.type === 'chaser').map((enemy) => enemy.id)) {
+      const game = createGame(0); game.status = 'playing';
+      game.enemies = game.enemies.filter((enemy) => enemy.id === id);
+      Object.assign(game.player, { x, z });
+      let hit = false;
+      for (let t = 0; t < 30 && !hit; t += 1 / 60) {
+        updateGame(game, {}, 1 / 60);
+        hit = game.player.health < SETTINGS.maxHealth;
+        Object.assign(game.player, { x, z, health: SETTINGS.maxHealth });
+      }
+      assert.ok(hit, `el perseguidor ${id} no llega a (${x}, ${z})`);
+    }
+  }
+  createGame(1);
+});
+
+test('en la cueva la munición vuelve a salir: sin balas aún se puede vencer al casero', () => {
+  const game = createGame(3); game.status = 'playing'; game.enemies = [];
+  Object.assign(game.player, { ammo: 0, reserve: 0 });
+  const box = game.pickups.find((item) => item.type === 'ammo');
+  Object.assign(game.player, { x: box.x, z: box.z }); updateGame(game, {}, 0.05);
+  assert.equal(box.active, false); assert.equal(game.player.ammo, SETTINGS.magazine);
+  Object.assign(game.player, { ammo: 0, reserve: 0, x: 12.6, z: 7.6 });
+  tick(game, box.respawn + 0.1);
+  assert.equal(box.active, true);
+  Object.assign(game.player, { x: box.x, z: box.z }); updateGame(game, {}, 0.05);
+  assert.equal(game.player.ammo, SETTINGS.magazine);
+  createGame(1);
 });

@@ -8,7 +8,7 @@
 //      unas 60 veces por segundo. En cada vuelta:
 //      lee las teclas -> actualiza la partida -> dibuja -> actualiza los textos.
 // =====================================================================
-import { createGame, updateGame, fire, hitEnemy, startReload, objective, LEVEL_COUNT } from './core.js';
+import { createGame, updateGame, fire, hitEnemy, startReload, objective, LEVELS, LEVEL_COUNT } from './core.js';
 import { createScene } from './scene.js';
 import { sound } from './audio.js';
 
@@ -166,7 +166,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'Coge la llave, pulsa el botón y sal por la puerta. En el nivel 2, la llave abre la última puerta.';
+    description.textContent = 'Sal de tu piso, cruza los dos sectores con la llave y el botón, y derrota al casero en su cueva.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
@@ -191,7 +191,7 @@ function updateHUD() {
   setText(hud['kill-count'], `${two(game.kills)} / ${two(game.enemies.length)}`);
   setText(hud.time, `${two(Math.floor(game.elapsed / 60))}:${two(Math.floor(game.elapsed % 60))}`);
   // Si no hay nada más que avisar, se ve en qué nivel estás.
-  let combat = `Nivel ${game.level + 1} de ${LEVEL_COUNT}`;
+  let combat = `Nivel ${game.level + 1} de ${LEVEL_COUNT}: ${LEVELS[game.level].name}`;
   if (game.reload > 0) combat = 'Recargando...';
   else if (player.ammo === 0 && player.reserve > 0) combat = 'Sin munición. Pulsa R.';
   else if (player.ammo === 0 && game.pickups.some((item) => item.active && item.type === 'ammo')) combat = 'Sin munición. Busca una caja.';
