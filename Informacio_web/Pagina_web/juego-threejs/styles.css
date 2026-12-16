@@ -51,7 +51,8 @@ body { margin: 0; background: #222; color: #fff; font-family: Arial, sans-serif;
 }
 #combat-status { position: fixed; bottom: 126px; width: 100%; text-align: center; }
 #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 24px; }
-#toast { position: fixed; bottom: 150px; width: 100%; text-align: center; }
+/* Sombra oscura: las frases se leen también sobre las paredes blancas del piso. */
+#toast { position: fixed; bottom: 150px; width: 100%; text-align: center; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 #toast:empty { display: none; }
 #overlay {
   position: fixed;
