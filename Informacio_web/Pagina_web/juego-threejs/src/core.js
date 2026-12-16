@@ -3,7 +3,7 @@ export const TILE = 3;
 export const MAP = [
   '#################',
   '#...TS..#...A...#',
-  '#.......#.......#',
+  '#.K.....#.......#',
   '#..##.....S.##..#',
   '#..##...T...##..#',
   '#.......#.......#',
@@ -16,7 +16,7 @@ export const MAP = [
   '#......S........#',
   '#H......P......A#',
   '#.......#.......#',
-  '#...A.S.#...E...#',
+  '#...A.S.#.B.E...#',
   '#################',
 ];
 // Muebles y objetos de decoración (modelos del equipo). El mapa de cadenas no cambia: los muebles van aparte.
@@ -177,18 +177,22 @@ export function createGame() {
   const enemies = [];
   const pickups = [];
   let spawn;
+  let button = null;
   MAP.forEach((line, row) => [...line].forEach((symbol, col) => {
     const position = center(col, row);
     if (symbol === 'P') spawn = position;
     // E = perseguidor cuerpo a cuerpo, T = tirador que no se mueve.
     if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: symbol === 'T' ? SETTINGS.shooterHealth : SETTINGS.chaserHealth, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
-    const pickupTypes = { A: 'ammo', H: 'health', S: 'shield' };
+    // B = botón de salida: con la llave se escapa del nivel.
+    if (symbol === 'B') button = { ...position, pressed: false };
+    // K = llave que abre la salida.
+    const pickupTypes = { A: 'ammo', H: 'health', S: 'shield', K: 'key' };
     if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
   }));
-  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve }, enemies, pickups, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
+  return { status: 'ready', player: { ...spawn, yaw: 0, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
 }
 
-// Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo' y 'shield'.
+// Sucesos que la interfaz puede reproducir (sonidos): 'health', 'ammo', 'shield', 'key' y 'door'.
 function emit(game, name) {
   game.events.push(name);
 }
@@ -264,9 +268,27 @@ function collect(game) {
       game.player.shield += restored;
       announce(game, `Escudo: +${restored}`);
       emit(game, 'shield');
+    } else if (item.type === 'key') {
+      game.player.hasKey = true;
+      announce(game, 'Tienes la llave: busca el botón de salida', 3);
+      emit(game, 'key');
     }
     item.active = false;
   }
+}
+
+// Al llegar al botón con la llave se abre la salida y se gana; sin ella solo sale un aviso.
+function pressButton(game) {
+  const { button, player } = game;
+  if (!button || button.pressed || Math.hypot(button.x - player.x, button.z - player.z) > 1.1) return;
+  if (!player.hasKey) {
+    announce(game, 'Necesitas la llave para activar el botón', 1);
+    return;
+  }
+  button.pressed = true;
+  emit(game, 'door');
+  game.status = 'won';
+  game.result = 'Has activado el botón con la llave y has escapado.';
 }
 
 // Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
@@ -307,6 +329,8 @@ export function updateGame(game, input, dt) {
   const { yaw } = game.player;
   moveBody(game.player, (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * speed, (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) * speed);
   collect(game);
+  pressButton(game);
+  if (game.status !== 'playing') return;
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
