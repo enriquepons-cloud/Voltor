@@ -18,7 +18,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, DOOR_WIDTH, center } from './core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, DOOR_WIDTH, LEVELS, center } from './core.js';
+import { ESCENARIS } from './escenaris.js';
 
 const modelLoader = new GLTFLoader();
 // Modelos que ya se han pedido, para no descargar dos veces el mismo archivo.
@@ -78,6 +79,35 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
     modelCache.set(cacheKey, pending);
   }
   return modelCache.get(cacheKey).then((model) => model.clone(true));
+}
+
+// Escenario entero de Eric (el piso o la cueva). Se coloca con la misma escala y el mismo
+// desplazamiento con los que tools/escenaris.mjs sacó sus paredes, así lo que ves coincide con lo que choca.
+const scenarioCache = new Map();
+function loadScenario(key) {
+  const { model: path, scale, offset } = ESCENARIS[key];
+  if (!scenarioCache.has(key)) {
+    scenarioCache.set(key, modelLoader.loadAsync(new URL(path, modelsURL).href).then(({ scene: model }) => {
+      const holder = new THREE.Group();
+      holder.name = `escenario:${path}`;
+      model.traverse((part) => {
+        if (!part.isMesh) return;
+        for (const material of [].concat(part.material || [])) {
+          // Igual que con los demás modelos: sin metal puro, que sin reflejos se vería negro.
+          material.metalness = Math.min(material.metalness ?? 0, 0.15);
+          material.roughness = Math.max(material.roughness ?? 1, 0.65);
+        }
+      });
+      holder.add(model);
+      holder.scale.setScalar(scale);
+      holder.position.set(offset[0], 0, offset[1]);
+      return holder;
+    }).catch((error) => {
+      console.warn(`No se pudo cargar ${path}; se usarán paredes provisionales.`, error);
+      throw error;
+    }));
+  }
+  return scenarioCache.get(key).then((model) => model.clone(true));
 }
 
 // ----- ANIMACIONES -----
@@ -248,6 +278,9 @@ export function createScene(canvas, game) {
   // Todo va dentro de un grupo. Al pasar de nivel o reiniciar, se quita el grupo y se monta otro.
   const texture = createEnemyTexture();
   const exitMaterial = new THREE.MeshBasicMaterial({ color: 0xf3ecd2 });
+  const tunnelMaterial = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  // Caja de 1 × 1 × 1 que se estira: las paredes de los escenarios tienen largos distintos.
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
   const woodMaterial = new THREE.MeshLambertMaterial({ color: 0x6b4a2b });
   const steelMaterial = new THREE.MeshLambertMaterial({ color: 0x2e4a6b });
@@ -255,22 +288,55 @@ export function createScene(canvas, game) {
     const levelGroup = new THREE.Group();
     levelGroup.name = `nivel:${game.level + 1}`;
     const loads = [];
-    // ----- SUELO, TECHO Y PAREDES: se recorre el MAP y por cada '#' se pone un bloque -----
-    const sizeX = MAP[0].length * TILE;
-    const sizeZ = MAP.length * TILE;
-    const floor = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, -0.1, sizeZ / 2, darkMaterial);
-    const ceiling = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, 3.9, sizeZ / 2, darkMaterial);
+    const info = LEVELS[game.level];
     const walls = [];
-    // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
-    for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
-    for (let row = 0; row < MAP.length; row++) {
-      for (let col = 0; col < MAP[row].length; col++) {
-        if (MAP[row][col] !== '#') continue;
-        const position = center(col, row);
-        const wall = box(levelGroup, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
-        wall.matrixAutoUpdate = false;
-        wall.updateMatrix();
+    let floor;
+    let ceiling;
+    if (info.scenario) {
+      // ----- ESCENARIO DE ERIC (el piso o la cueva) -----
+      // Se ve su modelo. Debajo hay, invisibles, el suelo, el techo y una pared fina por cada línea de
+      // src/escenaris.js: son las que paran los disparos (igual que en core.js) y las que se ven si el modelo no carga.
+      const { width, depth, walls: lines } = ESCENARIS[info.scenario];
+      const provisional = [];
+      floor = box(levelGroup, width, 0.2, depth, width / 2, -0.1, depth / 2, darkMaterial);
+      ceiling = box(levelGroup, width, 0.2, depth, width / 2, info.height + 0.1, depth / 2, darkMaterial);
+      provisional.push(floor, ceiling);
+      for (const [x1, z1, x2, z2] of lines) {
+        const wall = new THREE.Mesh(unitBox, wallMaterial);
+        wall.position.set((x1 + x2) / 2, info.height / 2, (z1 + z2) / 2);
+        wall.scale.set(Math.hypot(x2 - x1, z2 - z1), info.height, 0.04);
+        wall.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+        levelGroup.add(wall);
         walls.push(wall);
+        provisional.push(wall);
+      }
+      // La cueva tiene un hueco en la pared del este (por donde entras): se tapa con negro, como si fuera un túnel.
+      if (info.gap) {
+        const { x, z, sizeX, sizeZ, height } = info.gap;
+        box(levelGroup, sizeX, height, sizeZ, x, height / 2, z, tunnelMaterial);
+      }
+      loads.push(loadScenario(info.scenario).then((model) => {
+        levelGroup.add(model);
+        provisional.forEach((part) => { part.visible = false; }); // siguen ahí para los disparos
+        return true;
+      }).catch(() => false));
+    } else {
+      // ----- SUELO, TECHO Y PAREDES: se recorre el MAP y por cada '#' se pone un bloque -----
+      const sizeX = MAP[0].length * TILE;
+      const sizeZ = MAP.length * TILE;
+      floor = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, -0.1, sizeZ / 2, darkMaterial);
+      ceiling = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, 3.9, sizeZ / 2, darkMaterial);
+      // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
+      for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
+      for (let row = 0; row < MAP.length; row++) {
+        for (let col = 0; col < MAP[row].length; col++) {
+          if (MAP[row][col] !== '#') continue;
+          const position = center(col, row);
+          const wall = box(levelGroup, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
+          wall.matrixAutoUpdate = false;
+          wall.updateMatrix();
+          walls.push(wall);
+        }
       }
     }
 
@@ -281,8 +347,12 @@ export function createScene(canvas, game) {
     //   hitbox     -> una caja invisible, que es a lo que le dan tus balas
     const enemies = game.enemies.map((enemy) => {
       // El sprite sirve de respaldo mientras carga el modelo de Blender.
+      // El casero mide 3,1 m; los demás, 1,95 m. Cada tipo tiene su color.
+      const height = enemy.type === 'boss' ? 3.1 : 1.95;
+      const grow = height / 1.95;
+      const color = { chaser: 0xb0584a, shooter: 0x5a6bb0, boss: 0x4b2a5e }[enemy.type];
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, alphaTest: 0.1 }));
-      sprite.scale.set(1.65, 2.15, 1);
+      sprite.scale.set(1.65 * grow, 2.15 * grow, 1);
       levelGroup.add(sprite);
       const modelGroup = new THREE.Group();
       modelGroup.name = `enemigo:${enemy.id}`;
@@ -295,20 +365,19 @@ export function createScene(canvas, game) {
       const placeModel = (model) => {
         // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
         const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
-        hitbox.scale.set(Math.min(size.x, 1.1) / 0.85, size.y / 1.95, Math.min(size.z, 0.8) / 0.55);
+        hitbox.scale.set(Math.min(size.x, 1.1 * grow) / 0.85, size.y / 1.95, Math.min(size.z, 0.8 * grow) / 0.55);
         visual.hitboxY = size.y / 2;
         modelGroup.add(model);
         sprite.visible = false;
       };
-      const staticModel = () => loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
+      const staticModel = () => loadModel('Malvats/malvat.glb', height, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
         placeModel(model);
         // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
         return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
       });
-      // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
       // Todos usan el malo animado (rojo los perseguidores, azul los tiradores, que lanzan en vez de llevar pistola).
       // Si no carga, se queda el modelo quieto de siempre (y los tiradores, con su pistola).
-      const load = loadMutant(1.95, enemy.type === 'shooter' ? 0x5a6bb0 : 0xb0584a).then(({ model, mixer, strideSpeed, actions, hand }) => {
+      const load = loadMutant(height, color).then(({ model, mixer, strideSpeed, actions, hand }) => {
         placeModel(model);
         visual.mixer = mixer;
         visual.actions = actions;
@@ -465,7 +534,22 @@ export function createScene(canvas, game) {
     // marco dorado y cerradura. Mientras carga el modelo (o si falla) se ve una puerta hecha con cajas.
     // El grupo se coloca en la cara del muro que da a la sala: su eje +z apunta hacia la sala.
     let doorPivot = null;
-    if (game.door) {
+    if (game.door && info.scenario) {
+      // Puerta de un escenario (la del piso): la de madera de Eric, cerrada y apoyada en la pared.
+      // Al llegar a ella se pasa de nivel, así que no hace falta abrir un hueco.
+      const { fx, fz, nx, nz } = game.door;
+      const doorGroup = new THREE.Group();
+      doorGroup.name = 'puerta';
+      doorGroup.position.set(fx + nx * 0.07, 0, fz + nz * 0.07);
+      doorGroup.rotation.y = Math.atan2(nx, nz);
+      levelGroup.add(doorGroup);
+      const fallback = box(doorGroup, game.door.width, info.height - 0.25, 0.06, 0, (info.height - 0.25) / 2, 0, woodMaterial);
+      loads.push(loadModel('Porta Fusta/porta_fuesta.glb', info.height - 0.2).then((model) => {
+        doorGroup.add(model);
+        fallback.visible = false;
+        return true;
+      }).catch(() => false));
+    } else if (game.door) {
       const { x, z, nx, nz } = game.door;
       const locked = !game.button; // la del último nivel se abre con la llave
       const doorGroup = new THREE.Group();
@@ -559,7 +643,7 @@ export function createScene(canvas, game) {
   const firstLoads = level.loads;
   // Si la partida es otra (reinicio) o ha cambiado de nivel, se vuelve a montar el escenario.
   // Lo que comparten todos los niveles (cajas, colores y piel de los enemigos) no se borra al cambiar.
-  const sharedMaterials = new Set([wallMaterial, darkMaterial, whiteMaterial, shieldMaterial, shieldFaceMaterial, shieldMarkMaterial, healthMaterial, healthLidMaterial, brassMaterial, copperMaterial, exitMaterial, frameMaterial, woodMaterial, steelMaterial]);
+  const sharedMaterials = new Set([wallMaterial, darkMaterial, whiteMaterial, shieldMaterial, shieldFaceMaterial, shieldMarkMaterial, healthMaterial, healthLidMaterial, brassMaterial, copperMaterial, exitMaterial, frameMaterial, woodMaterial, steelMaterial, tunnelMaterial]);
   // Three.js no libera la memoria de la tarjeta gráfica al quitar algo de la escena: hay que hacerlo a mano.
   // (Si una geometría o un material de un modelo guardado se vuelve a usar, Three.js lo sube otra vez sin problema.)
   function disposeLevel(old) {
@@ -572,7 +656,7 @@ export function createScene(canvas, game) {
       }
     });
   }
-  const shared = (geometry) => [...boxGeometries.values()].includes(geometry);
+  const shared = (geometry) => geometry === unitBox || [...boxGeometries.values()].includes(geometry);
   function ensureLevel(state) {
     if (level.game === state && level.levelIndex === state.level) return;
     scene.remove(level.group);
@@ -735,7 +819,7 @@ export function createScene(canvas, game) {
       // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
       // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
       visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
-      enemies[index].sprite.position.set(enemy.x, 1.08, enemy.z);
+      enemies[index].sprite.position.set(enemy.x, visual.sprite.scale.y / 2, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
       // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding (muerto ya no gira).
       // atan2 da el ángulo que hay desde el enemigo hasta ti. Por eso los enemigos siempre te miran.
@@ -792,7 +876,7 @@ export function createScene(canvas, game) {
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
           if (!visual.actions) return;
           const distance = Math.hypot(state.player.x - enemy.x, state.player.z - enemy.z);
-          let next = enemy.hp <= 0 ? 'death' : distance < 1.3 ? 'attack' : speed > 0.05 ? 'run' : 'idle';
+          let next = enemy.hp <= 0 ? 'death' : distance < enemy.reach ? 'attack' : speed > 0.05 ? 'run' : 'idle';
           let restart = false;
           if (enemy.type === 'shooter' && enemy.hp > 0) {
             // El tirador ve al jugador si está apuntando; su disparo llega cuando acaba de apuntar y de recargar.
