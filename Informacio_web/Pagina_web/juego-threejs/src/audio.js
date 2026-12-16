@@ -1,3 +1,12 @@
+// =====================================================================
+// audio.js — LO QUE SE OYE
+//
+// El resto del juego solo usa el objeto `sound`, que está más abajo:
+//   sound.play('shot')  -> hace sonar un efecto
+//   sound.stop('shot')  -> lo corta
+//   sound.setSteps(...) -> enciende o apaga el ruido de pasos
+//   sound.stopAll()     -> lo silencia todo
+// =====================================================================
 // Sonidos del juego con las clases de audio de Three.js (AudioListener, AudioLoader y Audio).
 // Los MP3 del equipo tienen silencios y varios sonidos seguidos, así que de cada archivo
 // se reproduce solo el trozo útil: [inicio, duración] en segundos.
@@ -5,6 +14,8 @@ import * as THREE from 'three';
 
 const audioURL = new URL('../../../assets/Audios/', import.meta.url);
 
+// De cada sonido: su archivo, qué trozos se usan ([segundo en el que empieza, segundos que dura])
+// y el volumen, de 0 a 1.
 const SOUNDS = {
   shot: { file: 'Dispar.mp3', parts: [[2.2, 0.6], [5.5, 0.65]], volume: 0.7 }, // dos disparos distintos, se alternan
   reload: { file: 'Recarregar.mp3', parts: [[0.15, 1.5]], volume: 0.7 },
@@ -18,11 +29,13 @@ const SOUNDS = {
 
 const loader = new THREE.AudioLoader();
 let listener = null; // se crea al pulsar Jugar: el navegador no permite sonido antes de un gesto del usuario
+// Un buffer es un MP3 ya descargado y listo para sonar.
 const buffers = {};
 const playing = new Set(); // sonidos cortos que están sonando: { name, audio }
 let steps = null; // audio del bucle de pasos
 const timesPlayed = {}; // cuántas veces ha sonado cada sonido (para alternar los disparos)
 
+// Descarga un sonido. await = espera a que termine la descarga antes de seguir.
 async function loadSound(name) {
   try {
     buffers[name] = await loader.loadAsync(new URL(SOUNDS[name].file, audioURL).href);
@@ -32,6 +45,7 @@ async function loadSound(name) {
   }
 }
 
+// Prepara un reproductor con ese sonido dentro, todavía sin darle al play.
 function createAudio(name) {
   const audio = new THREE.Audio(listener);
   audio.setBuffer(buffers[name]);
@@ -39,12 +53,14 @@ function createAudio(name) {
   return audio;
 }
 
+// Para un sonido y lo quita de la lista de los que están sonando.
 function stopEntry(entry) {
   entry.audio.stop();
   entry.audio.disconnect();
   playing.delete(entry);
 }
 
+// ¿Se puede reproducir? Tiene que estar el audio encendido y ese sonido descargado.
 const isRunning = (name) => listener && buffers[name] && listener.context.state === 'running';
 
 export const sound = {
@@ -69,6 +85,8 @@ export const sound = {
     if (!isRunning(name)) return;
     timesPlayed[name] = (timesPlayed[name] ?? 0) + 1;
     const parts = SOUNDS[name].parts;
+    // % es el resto de una división. Con dos trozos va dando 1, 0, 1, 0...
+    // y por eso se alternan los dos disparos.
     const [offset, duration] = parts[timesPlayed[name] % parts.length];
     const audio = createAudio(name);
     const volume = SOUNDS[name].volume * gain;
