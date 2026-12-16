@@ -166,7 +166,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'Sal de tu piso, cruza los dos sectores con la llave y el botón, y derrota al casero en su cueva.';
+    description.textContent = 'En cada nivel busca la llave para abrir la puerta (en el sector 7, pulsa también el botón) y derrota al casero en su cueva. Los objetos cambian de sitio en cada partida.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });

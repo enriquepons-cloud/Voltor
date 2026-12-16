@@ -36,10 +36,12 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 ## Reglas
 
-- Hay cuatro niveles y las bajas no hacen ganar. Pasas de nivel con la vida, el escudo, las balas y la llave que tenías. Los perseguidores aguantan tres impactos y los tiradores, dos.
-  - Nivel 1, el piso (escenario `Pis` de Eric): sal de casa por la puerta de la entrada.
-  - Nivel 2, sector 7: coge la llave (sala del noroeste, vigilada por tiradores), pisa el botón del sur para abrir la puerta del este y sal por ella; sin la llave no te deja pasar.
-  - Nivel 3, sector 8: la puerta del sur se abre con la llave del nivel 2.
+- Hay cuatro niveles y las bajas no hacen ganar. Para pasar de nivel hace falta la llave de ese nivel: la del anterior se queda en su puerta. Te llevas la vida, el escudo y las balas que tenías.
+- Los objetos (llave, munición, botiquines y escudos) se reparten al azar en cada partida, siempre en sitios libres a los que se puede llegar andando. Nunca caen encima del jugador, de un enemigo, del botón ni de un mueble.
+- La historia se cuenta jugando: al entrar en cada nivel y al coger su llave sale una frase en pantalla (el casero sube el alquiler 1.000 € y vas a por él). Las frases están en `story` y `keyStory` de cada nivel, en `LEVELS`. Los perseguidores aguantan tres impactos y los tiradores, dos.
+  - Nivel 1, el piso (escenario `Pis` de Eric): busca la llave y sal de casa por la puerta de la entrada.
+  - Nivel 2, sector 7: coge la llave, pisa el botón del sur para abrir la puerta del este y sal por ella; sin la llave no te deja pasar.
+  - Nivel 3, sector 8: la puerta del sur se abre con la llave de este nivel.
   - Nivel 4, la cueva del casero (escenario `SalaBoss` de Eric): el casero es grande, pega fuerte y aguanta doce impactos. Al derrotarlo, ganas. Aquí la munición vuelve a salir a los 10 segundos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
 - Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.

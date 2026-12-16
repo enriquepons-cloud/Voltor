@@ -45,7 +45,7 @@ const LEVEL_MAPS = [
     '#...A.S.#.B.E...#',
     '#################',
   ],
-  // Nivel 3: la puerta del sur se abre con la llave del nivel 2 y lleva a la cueva del casero.
+  // Nivel 3: la puerta del sur se abre con la llave de este nivel y lleva a la cueva del casero.
   [
     '#################',
     '#P..#.....A..#..#',
@@ -55,7 +55,7 @@ const LEVEL_MAPS = [
     '#...#....#......#',
     '##.##..A.#.T..H.#',
     '#.......##.###.##',
-    '#..E....#.......#',
+    '#..E..K.#.......#',
     '#.###...#..S....#',
     '#...#.....T.....#',
     '#.A.#..##...##..#',
@@ -105,20 +105,26 @@ const BLOCK_PLACEMENTS = [[
 //   - de bloques: un mapa de letras (LEVEL_MAPS) con casillas de 3 m;
 //   - escenario: un modelo de Eric (Pis o SalaBoss). Sus paredes vienen de src/escenaris.js y las cosas
 //     se colocan en metros (x, z). `symbol` usa las mismas letras que los mapas.
-// door.kind: 'free' (se sale sin más), 'button' (la abre el botón y hace falta la llave) o 'key' (la abre la llave).
+// door.kind: 'button' (la abre el botón y además hace falta la llave) o 'key' (la abre la llave).
+// Cada nivel con puerta tiene su propia llave: la del nivel anterior se gasta al abrir su puerta.
+// Los objetos (A, H, S, K) no se quedan donde están escritos: cada partida se reparten al azar (ver scatter).
 // En la cueva no hay puerta: se gana al derrotar al casero.
 // Los muebles de un escenario llevan x, z en metros (no se pegan solos a la pared).
 export const LEVELS = Object.freeze([
   {
     name: 'El piso',
+    // La historia: lo que se lee al entrar en el nivel y al coger su llave.
+    story: 'Carta del casero: el alquiler sube 1.000 €. No pienso irme de mi piso.',
+    keyStory: 'Las llaves de casa. Es hora de hacerle una visita al casero.',
     scenario: 'pis', cell: 0.25, height: 2.5,
     spawn: { x: 2.35, z: 3.1 }, yaw: -Math.PI / 2,
     things: [
       { symbol: 'E', x: 5.4, z: 9.3 }, { symbol: 'E', x: 9.4, z: 5.4 }, { symbol: 'T', x: 10.5, z: 1.5 },
       { symbol: 'A', x: 5.76, z: 4.25 }, { symbol: 'H', x: 6.1, z: 0.9 }, { symbol: 'S', x: 8.35, z: 9 },
+      { symbol: 'K', x: 9.2, z: 9.5 },
     ],
-    // La puerta de la entrada: en la pared del sur del recibidor, mirando hacia dentro (-z).
-    door: { fx: 5.76, fz: 12.18, nx: 0, nz: -1, width: 0.9, kind: 'free' },
+    // La puerta de la entrada: en la pared del sur del recibidor, mirando hacia dentro (-z). Se abre con la llave.
+    door: { fx: 5.76, fz: 12.18, nx: 0, nz: -1, width: 0.9, kind: 'key' },
     props: [
       { type: 'armario', x: 2.35, z: 0.5, turn: 0 },
       { type: 'sofa', x: 0.65, z: 7.6, turn: 1 },
@@ -127,10 +133,19 @@ export const LEVELS = Object.freeze([
       { type: 'libroFeminista', x: 9.2, z: 3.1, turn: 2 },
     ],
   },
-  { name: 'Sector 7', map: LEVEL_MAPS[0], placements: BLOCK_PLACEMENTS[0], yaw: 0, door: 'button' },
-  { name: 'Sector 8', map: LEVEL_MAPS[1], placements: BLOCK_PLACEMENTS[1], yaw: Math.PI, door: 'key' },
+  {
+    name: 'Sector 7', map: LEVEL_MAPS[0], placements: BLOCK_PLACEMENTS[0], yaw: 0, door: 'button',
+    story: 'Sector 7: los matones del casero vigilan sus pisos vacíos.',
+    keyStory: 'Una llave con el sello del casero.',
+  },
+  {
+    name: 'Sector 8', map: LEVEL_MAPS[1], placements: BLOCK_PLACEMENTS[1], yaw: Math.PI, door: 'key',
+    story: 'Sector 8: el casero se esconde debajo de este edificio.',
+    keyStory: 'La llave de la cueva del casero.',
+  },
   {
     name: 'La cueva del casero',
+    story: 'La cueva del casero. Ha venido a cobrar: o él o mi piso.',
     scenario: 'boss', cell: 0.5, height: 9,
     // Entras por el hueco del este y miras hacia el oeste, donde espera el casero.
     spawn: { x: 23.4, z: 4.9 }, yaw: Math.PI / 2,
@@ -176,7 +191,8 @@ export const SETTINGS = Object.freeze({
   shooterAccuracy: 0.67, shooterVsWalking: 0.5, shooterVsSprinting: 0.35,
 });
 // Dado de la puntería de los tiradores. Está fuera de `game` para que el estado siga siendo copiable; las pruebas lo sustituyen.
-export const dice = { roll: Math.random };
+// `spot` sortea dónde aparecen los objetos de cada nivel (las pruebas también pueden sustituirlo).
+export const dice = { roll: Math.random, spot: Math.random };
 // Tres ayudas que se usan todo el rato:
 //   center(col, row) -> el punto (x, z) que está en medio de esa casilla
 //   cellAt(x, z)     -> en qué casilla cae ese punto
@@ -413,6 +429,39 @@ function makeEnemy(id, symbol, position) {
   };
 }
 
+// Reparte los objetos al azar por sitios libres a los que se puede llegar andando desde el inicio.
+// Ni encima del jugador, ni de un enemigo, ni del botón, ni pegados a otro objeto.
+function scatter(pickups, spawn, taken) {
+  const scenario = Boolean(WALLS);
+  // Casillas a las que se llega desde el inicio (la misma «mancha de agua» que findPath).
+  const start = cellAt(spawn.x, spawn.z);
+  const seen = new Set([`${start.col},${start.row}`]);
+  const queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = { col: queue[i].col + dx, row: queue[i].row + dz };
+      if (blockedAt(next.col, next.row) || seen.has(`${next.col},${next.row}`)) continue;
+      seen.add(`${next.col},${next.row}`);
+      queue.push(next);
+    }
+  }
+  // Separación mínima, en metros: del inicio, de lo que ya hay y entre objetos.
+  const fromSpawn = scenario ? 2.5 : TILE * 2;
+  const apart = scenario ? 1.6 : TILE;
+  const used = [...taken];
+  // Tampoco encima de un mueble, aunque sea de los que no chocan (los libros del suelo).
+  const clearOfProps = (x, z) => PROPS.every((prop) => Math.abs(x - prop.x) > prop.halfX + 0.5 || Math.abs(z - prop.z) > prop.halfZ + 0.5);
+  const spots = queue.map(({ col, row }) => center(col, row)).filter(({ x, z }) =>
+    canOccupy(x, z, SETTINGS.radius + 0.15) && clearOfProps(x, z) && Math.hypot(x - spawn.x, z - spawn.z) >= fromSpawn);
+  for (const item of pickups) {
+    const free = spots.filter(({ x, z }) => used.every((other) => Math.hypot(x - other.x, z - other.z) >= apart));
+    if (!free.length) continue; // no debería pasar: entonces se queda donde estaba escrito
+    const spot = free[Math.min(free.length - 1, Math.floor(dice.spot() * free.length))];
+    Object.assign(item, { x: spot.x, z: spot.z });
+    used.push(spot);
+  }
+}
+
 // Prepara el nivel número `level`: el jugador, los enemigos, los objetos, el botón y la puerta.
 // En los niveles de bloques se lee el MAP letra a letra; en los escenarios, la lista `things`.
 function readLevel(level) {
@@ -447,6 +496,9 @@ function readLevel(level) {
       }
     }));
   }
+  // Los sitios ocupados: enemigos, botón y la entrada de la puerta.
+  const taken = [...enemies, ...(button ? [button] : []), ...(door ? [{ x: door.fx + door.nx * 0.6, z: door.fz + door.nz * 0.6 }] : [])];
+  scatter(pickups, spawn, taken);
   return { spawn, enemies, pickups, button, door };
 }
 
@@ -457,18 +509,28 @@ export function createGame(level = 0) {
   // Esto es `game`, todo lo que hay que recordar de una partida. status puede valer:
   // 'ready' (sin empezar), 'playing' (jugando), 'paused' (en pausa), 'won' (ganada) o 'lost' (perdida).
   // level empieza en 0 (el nivel 1).
-  return { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
+  const game = { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
+  // Al empezar se cuenta la historia del nivel (se ve en cuanto se pulsa Jugar).
+  announce(game, levelStory(game), 6);
+  return game;
 }
 
-// Pasa al nivel siguiente. Te llevas la vida, el escudo, las balas y la llave; el mapa y los enemigos son nuevos.
+// La frase de la historia del nivel y, detrás, lo que hay que hacer.
+function levelStory(game) {
+  const goal = objective(game);
+  return `${LEVELS[game.level].story} Objetivo: ${goal}.`;
+}
+
+// Pasa al nivel siguiente. Te llevas la vida, el escudo y las balas; el mapa, los enemigos y la llave son nuevos
+// (la llave del nivel anterior se ha quedado en su puerta).
 export function nextLevel(game) {
   const level = game.level + 1;
   const { spawn, enemies, pickups, button, door } = readLevel(level);
   // Si estabas recargando, la recarga sigue en el nivel nuevo.
   Object.assign(game, { level, enemies, pickups, button, door, kills: 0 });
-  Object.assign(game.player, { ...spawn, yaw: LEVELS[level].yaw, pitch: 0 });
+  Object.assign(game.player, { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, hasKey: false });
   game.enemyShots.length = 0;
-  announce(game, `Nivel ${level + 1}, ${LEVELS[level].name}: ${objective(game)}`, 3);
+  announce(game, levelStory(game), 6);
 }
 
 // core.js no sabe nada de sonidos: solo apunta en una lista lo que ha pasado, y main.js pone el sonido.
@@ -495,7 +557,6 @@ export function startReload(game) {
 // Lo que te falta para salir, en pocas palabras: lo usan los avisos de «sin munición».
 export function objective(game) {
   if (!game.door) return 'derrota al casero';
-  if (game.door.kind === 'free') return 'sal por la puerta del piso';
   if (!game.player.hasKey) return 'busca la llave';
   if (game.button && !game.button.pressed) return 'pulsa el botón';
   return game.door.kind === 'key' ? 'abre la puerta con la llave' : 'corre a la puerta';
@@ -526,7 +587,7 @@ export function hitEnemy(game, id) {
     // El casero es el último enemigo del juego: al derrotarlo, se gana.
     if (enemy.type === 'boss') {
       game.status = 'won';
-      game.result = 'Has derrotado al casero y te quedas con tu piso.';
+      game.result = 'Has derrotado al casero: el alquiler se queda como estaba y el piso sigue siendo tuyo.';
     }
   }
   return true;
@@ -541,7 +602,7 @@ export function damagePlayer(game, amount) {
   game.player.health = Math.max(0, game.player.health - (amount - absorbed));
   if (!game.player.health) {
     game.status = 'lost';
-    game.result = 'Te has quedado sin vida. Puedes volver a intentarlo.';
+    game.result = 'Te has quedado sin vida y el casero se sale con la suya. Puedes volver a intentarlo.';
   }
 }
 
@@ -554,7 +615,8 @@ function collect(game, dt) {
       item.timer -= dt;
       if (item.timer <= 0) item.active = true;
     }
-    if (!item.active || Math.hypot(item.x - game.player.x, item.z - game.player.z) > 1) continue;
+    // Hay que estar a menos de 1 m y sin pared en medio (los tabiques del piso son finos).
+    if (!item.active || Math.hypot(item.x - game.player.x, item.z - game.player.z) > 1 || !lineOfSight(game.player, item)) continue;
     if (item.type === 'health') {
       if (game.player.health >= SETTINGS.maxHealth) continue;
       const restored = Math.min(SETTINGS.healthPickup, SETTINGS.maxHealth - game.player.health);
@@ -576,7 +638,7 @@ function collect(game, dt) {
       emit(game, 'shield');
     } else if (item.type === 'key') {
       game.player.hasKey = true;
-      announce(game, `Tienes la llave: ${objective(game)}`, 3);
+      announce(game, `${LEVELS[game.level].keyStory} Ahora, ${objective(game)}.`, 4);
       emit(game, 'key');
     }
     // Ya está recogido: desaparece del nivel. Si es de los que vuelven (la munición de la cueva), vuelve al rato.
@@ -609,7 +671,7 @@ function reachDoor(game) {
   const side = Math.abs(dx * door.nz - dz * door.nx);
   if (front > SETTINGS.radius + 0.3 || side > door.width / 2) return;
   if (door.kind === 'button' && !door.open) return announce(game, 'La puerta está cerrada: busca el botón', 1);
-  if (door.kind !== 'free' && !player.hasKey) return announce(game, door.kind === 'key' ? 'Esta puerta se abre con la llave' : 'Te falta la llave: la necesitarás en el siguiente nivel', 1);
+  if (!player.hasKey) return announce(game, door.kind === 'key' ? 'Esta puerta se abre con la llave: búscala' : 'Te falta la llave de este nivel', 1);
   door.open = true;
   emit(game, 'door');
   nextLevel(game);
