@@ -98,6 +98,13 @@ let mutantData;
 function loadMutant(height) {
   const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
   mutantData ??= Promise.all([load(MUTANT_BASE), ...Object.values(MUTANT_CLIPS).map(load)]).then(([model, ...sources]) => {
+<<<<<<< HEAD
+=======
+    // El FBX trae la luz y la cámara de la escena de Blender (una luz de intensidad 1000 que lo dejaba todo blanco): fuera.
+    const extras = [];
+    model.traverse((part) => { if (part.isLight || part.isCamera) extras.push(part); });
+    extras.forEach((part) => part.removeFromParent());
+>>>>>>> origin/MS3
     const clips = {};
     let runTravel = 0;
     Object.keys(MUTANT_CLIPS).forEach((name, index) => {
@@ -263,7 +270,11 @@ export function createScene(canvas, game) {
     const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
+<<<<<<< HEAD
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+=======
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+>>>>>>> origin/MS3
     // Cuando llega el modelo: se ajusta la caja invisible a su tamaño, se añade y se quita el dibujo plano.
     const placeModel = (model) => {
       // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
@@ -613,7 +624,12 @@ export function createScene(canvas, game) {
       const visual = enemies[index];
       visual.sprite.visible = enemy.hp > 0 && visual.modelGroup.children.length === 0;
       // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
+<<<<<<< HEAD
       visual.modelGroup.visible = (enemy.hp > 0 || visual.dying) && visual.modelGroup.children.length > 0;
+=======
+      // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
+      visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
+>>>>>>> origin/MS3
       enemies[index].sprite.position.set(enemy.x, 1.08, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
       // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding (muerto ya no gira).
@@ -674,7 +690,10 @@ export function createScene(canvas, game) {
             to.reset().play();
             to.crossFadeFrom(visual.actions[visual.current], 0.2, false);
             visual.current = next;
+<<<<<<< HEAD
             visual.dying = next === 'death';
+=======
+>>>>>>> origin/MS3
           }
           if (next === 'run') visual.actions.run.timeScale = Math.min(speed / visual.strideSpeed, 2);
           visual.mixer.update(dt);
