@@ -671,7 +671,7 @@ test('en el sector 8 la llave abre la puerta y lleva a la cueva del casero; sin 
   game.player.hasKey = true;
   updateGame(game, {}, 0.05);
   assert.equal(game.level, 3); assert.equal(game.status, 'playing');
-  assert.ok(game.events.includes('door')); assert.match(game.notice, /casero/);
+  assert.ok(game.events.includes('door')); assert.match(game.story, /casero/);
   createGame(1);
 });
 
@@ -851,16 +851,17 @@ test('ningún objeto cae encima de un mueble, tampoco de los libros del suelo (c
   } finally { dice.spot = saved; createGame(1); }
 });
 
-test('la historia se cuenta dentro del juego: al empezar cada nivel, al coger la llave y al final', () => {
+test('la historia se cuenta arriba de la pantalla: al empezar cada nivel, al coger la llave y al final', () => {
   const game = createGame(0);
-  assert.match(game.notice, /alquiler/); assert.match(game.notice, /llave/);
+  assert.match(game.story, /alquiler/); assert.match(game.story, /llave/);
   game.status = 'playing'; game.enemies = [];
   const key = game.pickups.find((item) => item.type === 'key');
   Object.assign(game.player, { x: key.x, z: key.z }); updateGame(game, {}, 0.05);
-  assert.match(game.notice, /casero/);
+  assert.match(game.story, /casero/); assert.match(game.notice, /llave/);
   for (const level of [1, 2, 3]) {
     nextLevel(game);
-    assert.equal(game.notice, `${LEVELS[level].story} Objetivo: ${level === 3 ? 'derrota al casero' : 'busca la llave'}.`);
+    assert.equal(game.noticeTime, 0); // no queda el aviso «Tienes la llave» del nivel anterior
+    assert.equal(game.story, `${LEVELS[level].story} Objetivo: ${level === 3 ? 'derrota al casero' : 'busca la llave'}.`);
   }
   const boss = game.enemies.find((enemy) => enemy.type === 'boss');
   for (let i = 0; i < SETTINGS.bossHealth; i++) hitEnemy(game, boss.id);

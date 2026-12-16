@@ -23,7 +23,7 @@ const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
 const damageFlash = document.querySelector('#damage-flash');
 // Los elementos del HUD se buscan una sola vez, no en cada fotograma.
-const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
+const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast', 'story']
   .map((id) => [id, document.querySelector(`#${id}`)]));
 const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
 // Las teclas que están pulsadas ahora mismo.
@@ -198,6 +198,7 @@ function updateHUD() {
   else if (player.ammo === 0) combat = `Sin munición: ${objective(game)}.`;
   setText(hud['combat-status'], combat);
   setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
+  setText(hud.story, game.storyTime > 0 && game.status === 'playing' ? game.story : '');
   // Destello rojo cuando el jugador pierde vida o escudo.
   const vitals = player.health + player.shield;
   if (vitals < lastVitals) damageFlash.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 350 });
