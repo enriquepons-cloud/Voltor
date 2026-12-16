@@ -23,7 +23,7 @@ const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
 const damageFlash = document.querySelector('#damage-flash');
 // Los elementos del HUD se buscan una sola vez, no en cada fotograma.
-const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
+const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast', 'story']
   .map((id) => [id, document.querySelector(`#${id}`)]));
 const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
 // Las teclas que están pulsadas ahora mismo.
@@ -166,7 +166,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'Sal de tu piso, cruza los dos sectores con la llave y el botón, y derrota al casero en su cueva.';
+    description.textContent = 'En cada nivel busca la llave para abrir la puerta (en el sector 7, pulsa también el botón) y derrota al casero en su cueva. Los objetos cambian de sitio en cada partida.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
@@ -198,6 +198,7 @@ function updateHUD() {
   else if (player.ammo === 0) combat = `Sin munición: ${objective(game)}.`;
   setText(hud['combat-status'], combat);
   setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
+  setText(hud.story, game.storyTime > 0 && game.status === 'playing' ? game.story : '');
   // Destello rojo cuando el jugador pierde vida o escudo.
   const vitals = player.health + player.shield;
   if (vitals < lastVitals) damageFlash.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 350 });
