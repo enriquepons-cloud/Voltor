@@ -12,8 +12,10 @@
 //   - col es la columna de la cuadrícula (va con la x) y row es la fila (va con la z).
 // =====================================================================
 // Reglas y colisiones independientes de WebGL, comprobables con node:test.
-// Metros que mide de lado una casilla.
-export const TILE = 3;
+import { ESCENARIS } from './escenaris.js';
+// Metros que mide de lado una casilla. En los niveles de bloques son 3 m; en los escenarios de Eric,
+// las casillas son pequeñas (solo sirven para que los enemigos busquen el camino). Cambia con el nivel.
+export let TILE = 3;
 // Cada nivel, dibujado con letras. Cada línea es una fila y cada letra, una casilla.
 // Si cambias una letra, cambias el nivel:
 //   #  pared                        .  suelo libre
@@ -21,9 +23,9 @@ export const TILE = 3;
 //   T  enemigo quieto que dispara   A  munición
 //   H  botiquín                     S  escudo
 //   K  llave                        B  botón que abre la puerta
-//   D  puerta de salida (en la pared de fuera)
+//   D  puerta de salida (en la pared de fuera)   J  el casero (el jefe final)
 const LEVEL_MAPS = [
-  // Nivel 1: coge la llave, pulsa el botón y sal por la puerta que se abre.
+  // Nivel 2: coge la llave, pulsa el botón y sal por la puerta que se abre.
   [
     '#################',
     '#...TS..#...A...#',
@@ -43,7 +45,7 @@ const LEVEL_MAPS = [
     '#...A.S.#.B.E...#',
     '#################',
   ],
-  // Nivel 2: la puerta del sur se abre con la llave del nivel 1.
+  // Nivel 3: la puerta del sur se abre con la llave del nivel 2 y lleva a la cueva del casero.
   [
     '#################',
     '#P..#.....A..#..#',
@@ -64,12 +66,7 @@ const LEVEL_MAPS = [
     '##########D######',
   ],
 ];
-// Hacia dónde miras al empezar cada nivel (0 = hacia arriba del mapa, Math.PI = hacia abajo).
-const LEVEL_YAW = [0, Math.PI];
-// El mapa del nivel que se está jugando. Cambia al pasar de nivel (con useLevel, más abajo).
-export let MAP = LEVEL_MAPS[0];
-export const LEVEL_COUNT = LEVEL_MAPS.length;
-// Ancho del hueco de la puerta, en metros (scene.js dibuja el hueco con esta medida).
+// Ancho del hueco de las puertas de los niveles de bloques, en metros (scene.js dibuja el hueco con esta medida).
 export const DOOR_WIDTH = 1.02;
 // Muebles y objetos de decoración (modelos del equipo). El mapa de cadenas no cambia: los muebles van aparte.
 // `size` = hueco en el suelo (ancho × fondo, en metros) con el mueble mirando hacia +z.
@@ -84,7 +81,7 @@ export const PROP_TYPES = Object.freeze({
 });
 // `display` (opcional) es un objeto pequeño que se coloca sobre el tablero de la mesa.
 // `turn` gira el mueble en cuartos de vuelta: 0 mira hacia +z, 1 hacia +x, 2 hacia -z y 3 hacia -x.
-const LEVEL_PLACEMENTS = [[
+const BLOCK_PLACEMENTS = [[
   { type: 'armario', col: 7, row: 1, turn: 0 },
   { type: 'sillon', col: 14, row: 1, turn: 3 },
   { type: 'libro', col: 10, row: 2, turn: 1 },
@@ -102,6 +99,61 @@ const LEVEL_PLACEMENTS = [[
   { type: 'mesa', col: 5, row: 13, turn: 0, display: { model: 'Llibre/llibre.glb', height: 0.09, width: 0.45 } },
   { type: 'libro', col: 14, row: 13, turn: 0 },
 ]];
+
+// ----- LOS NIVELES -----
+// Hay dos clases de nivel:
+//   - de bloques: un mapa de letras (LEVEL_MAPS) con casillas de 3 m;
+//   - escenario: un modelo de Eric (Pis o SalaBoss). Sus paredes vienen de src/escenaris.js y las cosas
+//     se colocan en metros (x, z). `symbol` usa las mismas letras que los mapas.
+// door.kind: 'free' (se sale sin más), 'button' (la abre el botón y hace falta la llave) o 'key' (la abre la llave).
+// En la cueva no hay puerta: se gana al derrotar al casero.
+// Los muebles de un escenario llevan x, z en metros (no se pegan solos a la pared).
+export const LEVELS = Object.freeze([
+  {
+    name: 'El piso',
+    scenario: 'pis', cell: 0.25, height: 2.5,
+    spawn: { x: 2.35, z: 3.1 }, yaw: -Math.PI / 2,
+    things: [
+      { symbol: 'E', x: 5.4, z: 9.3 }, { symbol: 'E', x: 9.4, z: 5.4 }, { symbol: 'T', x: 10.5, z: 1.5 },
+      { symbol: 'A', x: 5.76, z: 4.25 }, { symbol: 'H', x: 6.1, z: 0.9 }, { symbol: 'S', x: 8.35, z: 9 },
+    ],
+    // La puerta de la entrada: en la pared del sur del recibidor, mirando hacia dentro (-z).
+    door: { fx: 5.76, fz: 12.18, nx: 0, nz: -1, width: 0.9, kind: 'free' },
+    props: [
+      { type: 'armario', x: 2.35, z: 0.5, turn: 0 },
+      { type: 'sofa', x: 0.65, z: 7.6, turn: 1 },
+      { type: 'mesa', x: 3.4, z: 7.6, turn: 0, display: { model: 'Llibre/llibre.glb', height: 0.09, width: 0.45 } },
+      { type: 'sillon', x: 8.3, z: 1.1, turn: 0 },
+      { type: 'libroFeminista', x: 9.2, z: 3.1, turn: 2 },
+    ],
+  },
+  { name: 'Sector 7', map: LEVEL_MAPS[0], placements: BLOCK_PLACEMENTS[0], yaw: 0, door: 'button' },
+  { name: 'Sector 8', map: LEVEL_MAPS[1], placements: BLOCK_PLACEMENTS[1], yaw: Math.PI, door: 'key' },
+  {
+    name: 'La cueva del casero',
+    scenario: 'boss', cell: 0.5, height: 9,
+    // Entras por el hueco del este y miras hacia el oeste, donde espera el casero.
+    spawn: { x: 23.4, z: 4.9 }, yaw: Math.PI / 2,
+    things: [
+      { symbol: 'J', x: 5.5, z: 7.6 }, { symbol: 'T', x: 12.6, z: 1.4 }, { symbol: 'T', x: 12.6, z: 13.8 },
+      // La munición de la cueva vuelve a salir a los 10 s: sin balas no se podría vencer al casero.
+      { symbol: 'A', x: 18, z: 1.6, respawn: 10 }, { symbol: 'A', x: 18, z: 13.6, respawn: 10 }, { symbol: 'H', x: 7, z: 2 },
+      { symbol: 'H', x: 7, z: 13.2 }, { symbol: 'S', x: 15, z: 7.6 },
+    ],
+    door: null,
+    // Hueco de la pared del este por donde se entra (scene.js lo tapa de negro, como un túnel).
+    gap: { x: 25, z: 3.4, sizeX: 0.4, sizeZ: 3.3, height: 4.3 },
+    props: [],
+  },
+]);
+export const LEVEL_COUNT = LEVELS.length;
+// El mapa del nivel que se está jugando. Cambia al pasar de nivel (con useLevel, más abajo).
+// En un escenario, MAP se calcula: '#' donde no cabe un enemigo y '.' donde sí (para buscar caminos).
+export let MAP = LEVEL_MAPS[0];
+// Paredes del escenario actual (líneas [x1, z1, x2, z2]); null en los niveles de bloques.
+let WALLS = null;
+// Tamaño del escenario actual en metros (fuera de él no se puede estar).
+let AREA = null;
 // Los números del juego, todos juntos. Si lo quieres más fácil o más difícil, es aquí.
 // Object.freeze = congelado: estos valores no se pueden cambiar mientras se juega.
 export const SETTINGS = Object.freeze({
@@ -116,6 +168,8 @@ export const SETTINGS = Object.freeze({
   // Perseguidores: más rápidos, pegan más fuerte y aguantan tres impactos (los tiradores, dos).
   enemySpeed: 2.4, enemyDamage: 15, attackDelay: 0.8, chaserHealth: 3, shooterHealth: 2,
   enemyRadius: 0.32,
+  // El casero: grande, lento, pega fuerte pero despacio, llega más lejos y aguanta doce impactos.
+  bossHealth: 12, bossSpeed: 2.1, bossDamage: 20, bossReach: 1.9, bossAttackDelay: 1.3,
   // Tiradores: no se mueven; disparan si ven al jugador, con un retraso al verlo.
   // Puntería: 67 % con el jugador quieto; caminando acierta la mitad y corriendo, mucho menos.
   shooterRange: 16, shooterAim: 0.6, shooterDelay: 1.5, shooterDamage: 8,
@@ -135,30 +189,76 @@ export const wallAt = (col, row) => !MAP[row]?.[col] || MAP[row][col] === '#' ||
 // Posición y rectángulo de suelo de cada mueble (ya girado y pegado a su pared si corresponde).
 const placeProps = (placements) => Object.freeze(placements.map((placement) => {
   const info = PROP_TYPES[placement.type];
+  const sideways = placement.turn % 2 === 1;
+  const half = { halfX: (sideways ? info.size[1] : info.size[0]) / 2, halfZ: (sideways ? info.size[0] : info.size[1]) / 2 };
+  // En un escenario el mueble ya viene en metros: se pone tal cual.
+  if (placement.x !== undefined) return Object.freeze({ ...placement, ...cellAt(placement.x, placement.z), ...half });
   const { x, z } = center(placement.col, placement.row);
   // Los ángulos van en radianes: Math.PI / 2 es un cuarto de vuelta, o sea 90 grados.
   const yaw = placement.turn * Math.PI / 2;
   // Si está girado 90 o 270 grados, su ancho pasa a ser su fondo y al revés.
-  const sideways = placement.turn % 2 === 1;
   const push = info.wall ? info.size[1] / 2 - TILE / 2 : 0; // hacia la pared de atrás
   return Object.freeze({
     ...placement,
     x: x + Math.round(Math.sin(yaw)) * push,
     z: z + Math.round(Math.cos(yaw)) * push,
     // Se guarda la mitad del ancho y la mitad del fondo: así es fácil saber si un punto está dentro.
-    halfX: (sideways ? info.size[1] : info.size[0]) / 2,
-    halfZ: (sideways ? info.size[0] : info.size[1]) / 2,
+    ...half,
   });
 }));
 // Los muebles del nivel actual y, de ellos, solo los que chocan (los libros del suelo no).
-export let PROPS = placeProps(LEVEL_PLACEMENTS[0]);
-let SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
-// Cambia de nivel: a partir de aquí, MAP y PROPS son los del nivel `index` (solo hay una partida a la vez).
+export let PROPS = [];
+let SOLID_PROPS = [];
+// Cambia de nivel: a partir de aquí, TILE, MAP, PROPS y las paredes son los del nivel `index`
+// (solo hay una partida a la vez).
 function useLevel(index) {
-  MAP = LEVEL_MAPS[index];
-  PROPS = placeProps(LEVEL_PLACEMENTS[index]);
-  SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
+  const level = LEVELS[index];
+  if (level.scenario) {
+    const scenario = ESCENARIS[level.scenario];
+    TILE = level.cell;
+    WALLS = scenario.walls;
+    AREA = { width: scenario.width, depth: scenario.depth };
+    PROPS = placeProps(level.props);
+    SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
+    // Casillas para buscar caminos: libres solo si un enemigo cabe en su centro sin tocar nada.
+    MAP = [];
+    for (let row = 0; row < Math.ceil(AREA.depth / TILE); row++) {
+      let line = '';
+      for (let col = 0; col < Math.ceil(AREA.width / TILE); col++) {
+        const { x, z } = center(col, row);
+        line += canOccupy(x, z, SETTINGS.enemyRadius) ? '.' : '#';
+      }
+      MAP.push(line);
+    }
+  } else {
+    TILE = 3;
+    WALLS = null;
+    AREA = null;
+    MAP = level.map;
+    PROPS = placeProps(level.placements);
+    SOLID_PROPS = PROPS.filter((prop) => PROP_TYPES[prop.type].solid);
+  }
 }
+// ¿El segmento de pared [x1, z1, x2, z2] está a menos de `radius` del punto (x, z)?
+function touchesWall([x1, z1, x2, z2], x, z, radius) {
+  // Descarte rápido: el punto está lejos de la caja que envuelve la línea.
+  if (x < Math.min(x1, x2) - radius || x > Math.max(x1, x2) + radius || z < Math.min(z1, z2) - radius || z > Math.max(z1, z2) + radius) return false;
+  // Punto de la línea más cercano al centro del círculo (t va de 0 a 1 a lo largo de la línea).
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz || 1)));
+  return (x - (x1 + dx * t)) ** 2 + (z - (z1 + dz * t)) ** 2 < radius ** 2;
+}
+// ¿Se cruzan las líneas a-b y c-d? (Producto vectorial: cada línea deja los extremos de la otra a lados distintos.)
+function crosses(ax, az, bx, bz, [cx, cz, dx, dz]) {
+  const side = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const d1 = side(cx, cz, dx, dz, ax, az);
+  const d2 = side(cx, cz, dx, dz, bx, bz);
+  const d3 = side(ax, az, bx, bz, cx, cz);
+  const d4 = side(ax, az, bx, bz, dx, dz);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+useLevel(0);
 // ¿El punto (x, z) está dentro de algún mueble sólido?
 const insideProp = (x, z) => SOLID_PROPS.some((prop) => Math.abs(x - prop.x) < prop.halfX && Math.abs(z - prop.z) < prop.halfZ);
 // Para buscar caminos: una casilla con un mueble sólido se rodea.
@@ -168,7 +268,11 @@ const blockedAt = (col, row) => wallAt(col, row) || SOLID_PROPS.some((prop) => p
 // Visto desde arriba, el jugador y los enemigos son un círculo,
 // y las paredes y los muebles son rectángulos.
 export function canOccupy(x, z, radius = SETTINGS.radius) {
-  for (let row = Math.floor((z - radius) / TILE); row <= Math.floor((z + radius) / TILE); row++) {
+  if (WALLS) {
+    // Escenario de Eric: dentro de su área y sin tocar ninguna línea de pared.
+    if (x < radius || z < radius || x > AREA.width - radius || z > AREA.depth - radius) return false;
+    if (WALLS.some((wall) => touchesWall(wall, x, z, radius))) return false;
+  } else for (let row = Math.floor((z - radius) / TILE); row <= Math.floor((z + radius) / TILE); row++) {
     for (let col = Math.floor((x - radius) / TILE); col <= Math.floor((x + radius) / TILE); col++) {
       if (!wallAt(col, row)) continue;
       // Buscamos el punto de esta pared que está más cerca del centro del círculo...
@@ -204,6 +308,8 @@ export function moveBody(body, dx, dz, radius = SETTINGS.radius) {
 // Si por el camino hay una pared o un mueble, la respuesta es no.
 // Lo usan los enemigos para saber si te pueden atacar.
 export function lineOfSight(from, to) {
+  // Escenario: no se ve si la línea cruza alguna pared (los muebles se miran igual que en los bloques).
+  if (WALLS && WALLS.some((wall) => crosses(from.x, from.z, to.x, to.z, wall))) return false;
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 0.15));
   for (let i = 0; i <= steps; i++) {
@@ -211,7 +317,18 @@ export function lineOfSight(from, to) {
     const x = from.x + (to.x - from.x) * i / steps;
     const z = from.z + (to.z - from.z) * i / steps;
     const { col, row } = cellAt(x, z);
-    if (wallAt(col, row) || insideProp(x, z)) return false;
+    if ((!WALLS && wallAt(col, row)) || insideProp(x, z)) return false;
+  }
+  return true;
+}
+
+// ¿Un enemigo puede ir en línea recta de `from` a `to` sin rozar nada? Se mira su círculo cada 10 cm.
+// (Los demás enemigos no cuentan: a esos se les empuja.)
+function clearWalk(from, to, radius = SETTINGS.enemyRadius) {
+  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  const steps = Math.max(1, Math.ceil(distance / 0.1));
+  for (let i = 1; i < steps; i++) {
+    if (!canOccupy(from.x + (to.x - from.x) * i / steps, from.z + (to.z - from.z) * i / steps, radius)) return false;
   }
   return true;
 }
@@ -272,49 +389,75 @@ function separateBodies(game) {
   for (let i = 0; i < alive.length; i++) {
     for (let j = i + 1; j < alive.length; j++) {
       const share = alive[i].type === 'shooter' ? 0 : alive[j].type === 'shooter' ? 1 : 0.5;
-      pushApart(alive[i], alive[j], SETTINGS.enemyRadius * 2.2, share);
+      pushApart(alive[i], alive[j], (alive[i].body + alive[j].body) * 1.1, share);
     }
     // El jugador es el cuerpo `a`: con share 0 solo se mueve el enemigo; un tirador no se mueve, así que cede el jugador.
-    pushApart(game.player, alive[i], SETTINGS.radius + SETTINGS.enemyRadius, alive[i].type === 'shooter' ? 1 : 0);
+    pushApart(game.player, alive[i], SETTINGS.radius + alive[i].body, alive[i].type === 'shooter' ? 1 : 0);
   }
 }
 
-// Lee el MAP del nivel letra a letra y, según la letra, pone ahí al jugador,
-// un enemigo, un objeto, el botón o la puerta.
+// Un enemigo nuevo según su letra: E = perseguidor, T = tirador quieto, J = el casero (jefe final).
+// speed, damage y reach: lo rápido que va, lo que pega y desde qué distancia pega. body: lo «gordo» que es
+// para no dejar que el jugador se le meta dentro (el casero es enorme).
+function makeEnemy(id, symbol, position) {
+  const kind = { E: 'chaser', T: 'shooter', J: 'boss' }[symbol];
+  const hp = { chaser: SETTINGS.chaserHealth, shooter: SETTINGS.shooterHealth, boss: SETTINGS.bossHealth }[kind];
+  const boss = kind === 'boss';
+  return {
+    id, type: kind, ...position, hp, cooldown: 0.8, aim: 0, path: [], pathTimer: 0,
+    speed: boss ? SETTINGS.bossSpeed : SETTINGS.enemySpeed,
+    damage: boss ? SETTINGS.bossDamage : SETTINGS.enemyDamage,
+    reach: boss ? SETTINGS.bossReach : 1.3,
+    attackDelay: boss ? SETTINGS.bossAttackDelay : SETTINGS.attackDelay,
+    body: boss ? 0.7 : SETTINGS.enemyRadius,
+  };
+}
+
+// Prepara el nivel número `level`: el jugador, los enemigos, los objetos, el botón y la puerta.
+// En los niveles de bloques se lee el MAP letra a letra; en los escenarios, la lista `things`.
 function readLevel(level) {
   useLevel(level);
+  const info = LEVELS[level];
   const enemies = [];
   const pickups = [];
-  let spawn;
+  let spawn = info.spawn;
   let button = null;
   let door = null;
-  MAP.forEach((line, row) => [...line].forEach((symbol, col) => {
-    const position = center(col, row);
+  const place = (symbol, position, extra = {}) => {
     if (symbol === 'P') spawn = position;
-    // E = perseguidor cuerpo a cuerpo, T = tirador que no se mueve.
-    if (symbol === 'E' || symbol === 'T') enemies.push({ id: enemies.length, type: symbol === 'T' ? 'shooter' : 'chaser', ...position, hp: symbol === 'T' ? SETTINGS.shooterHealth : SETTINGS.chaserHealth, cooldown: 0.8, aim: 0, path: [], pathTimer: 0 });
-    // B = botón que abre la puerta del nivel 1.
+    if (symbol === 'E' || symbol === 'T' || symbol === 'J') enemies.push(makeEnemy(enemies.length, symbol, position));
+    // B = botón que abre la puerta.
     if (symbol === 'B') button = { ...position, pressed: false };
-    // D = puerta. (nx, nz) apunta hacia la casilla libre que tiene delante: por ahí se llega a ella.
-    if (symbol === 'D') {
-      const [nx, nz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) => !wallAt(col + dx, row + dz));
-      // Con botón, la abre el botón; sin botón, la abre la llave.
-      door = { ...position, col, row, nx, nz, open: false };
-    }
-    // K = llave: abre la puerta del último nivel.
+    // K = llave. A = munición, H = botiquín, S = escudo.
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield', K: 'key' };
-    if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true });
-  }));
+    if (pickupTypes[symbol]) pickups.push({ id: pickups.length, ...position, type: pickupTypes[symbol], active: true, respawn: extra.respawn || 0, timer: 0 });
+  };
+  if (info.scenario) {
+    info.things.forEach(({ symbol, x, z, respawn }) => place(symbol, { x, z }, { respawn }));
+    // (fx, fz) = centro de la puerta en la cara de la pared; (nx, nz) = hacia dónde mira (hacia la sala).
+    if (info.door) door = { ...info.door, open: false };
+  } else {
+    MAP.forEach((line, row) => [...line].forEach((symbol, col) => {
+      const position = center(col, row);
+      place(symbol, position);
+      // D = puerta. (nx, nz) apunta hacia la casilla libre que tiene delante: por ahí se llega a ella.
+      if (symbol === 'D') {
+        const [nx, nz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) => !wallAt(col + dx, row + dz));
+        door = { ...position, col, row, nx, nz, fx: position.x + nx * TILE / 2, fz: position.z + nz * TILE / 2, width: DOOR_WIDTH, kind: info.door, open: false };
+      }
+    }));
+  }
   return { spawn, enemies, pickups, button, door };
 }
 
-// Crea una partida nueva, en el nivel 1. Reiniciar el juego es simplemente volver a llamar a esta función.
-export function createGame() {
-  const { spawn, enemies, pickups, button, door } = readLevel(0);
+// Crea una partida nueva. Reiniciar el juego es simplemente volver a llamar a esta función.
+// `level` sirve para las pruebas (empezar en otro nivel); el juego empieza siempre en el 0 (el piso).
+export function createGame(level = 0) {
+  const { spawn, enemies, pickups, button, door } = readLevel(level);
   // Esto es `game`, todo lo que hay que recordar de una partida. status puede valer:
   // 'ready' (sin empezar), 'playing' (jugando), 'paused' (en pausa), 'won' (ganada) o 'lost' (perdida).
   // level empieza en 0 (el nivel 1).
-  return { status: 'ready', level: 0, player: { ...spawn, yaw: LEVEL_YAW[0], pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
+  return { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
 }
 
 // Pasa al nivel siguiente. Te llevas la vida, el escudo, las balas y la llave; el mapa y los enemigos son nuevos.
@@ -323,9 +466,9 @@ export function nextLevel(game) {
   const { spawn, enemies, pickups, button, door } = readLevel(level);
   // Si estabas recargando, la recarga sigue en el nivel nuevo.
   Object.assign(game, { level, enemies, pickups, button, door, kills: 0 });
-  Object.assign(game.player, { ...spawn, yaw: LEVEL_YAW[level], pitch: 0 });
+  Object.assign(game.player, { ...spawn, yaw: LEVELS[level].yaw, pitch: 0 });
   game.enemyShots.length = 0;
-  announce(game, `Nivel ${level + 1}: abre la puerta con la llave`, 3);
+  announce(game, `Nivel ${level + 1}, ${LEVELS[level].name}: ${objective(game)}`, 3);
 }
 
 // core.js no sabe nada de sonidos: solo apunta en una lista lo que ha pasado, y main.js pone el sonido.
@@ -351,9 +494,11 @@ export function startReload(game) {
 
 // Lo que te falta para salir, en pocas palabras: lo usan los avisos de «sin munición».
 export function objective(game) {
-  if (game.level === 0 && !game.player.hasKey) return 'busca la llave';
+  if (!game.door) return 'derrota al casero';
+  if (game.door.kind === 'free') return 'sal por la puerta del piso';
+  if (!game.player.hasKey) return 'busca la llave';
   if (game.button && !game.button.pressed) return 'pulsa el botón';
-  return 'corre a la puerta';
+  return game.door.kind === 'key' ? 'abre la puerta con la llave' : 'corre a la puerta';
 }
 
 // Intenta gastar una bala. Devuelve true si el disparo sale.
@@ -378,6 +523,11 @@ export function hitEnemy(game, id) {
   if (!enemy.hp) {
     game.kills++;
     announce(game, `Enemigo eliminado: ${game.kills} de ${game.enemies.length}`);
+    // El casero es el último enemigo del juego: al derrotarlo, se gana.
+    if (enemy.type === 'boss') {
+      game.status = 'won';
+      game.result = 'Has derrotado al casero y te quedas con tu piso.';
+    }
   }
   return true;
 }
@@ -397,8 +547,13 @@ export function damagePlayer(game, amount) {
 
 // Si estás a menos de 1 metro de un objeto, lo recoges.
 // Si no lo necesitas (un botiquín con la vida llena, por ejemplo), se queda en el suelo.
-function collect(game) {
+function collect(game, dt) {
   for (const item of game.pickups) {
+    // Un objeto que vuelve: cuando se acaba su espera, reaparece.
+    if (!item.active && item.timer > 0) {
+      item.timer -= dt;
+      if (item.timer <= 0) item.active = true;
+    }
     if (!item.active || Math.hypot(item.x - game.player.x, item.z - game.player.z) > 1) continue;
     if (item.type === 'health') {
       if (game.player.health >= SETTINGS.maxHealth) continue;
@@ -424,8 +579,9 @@ function collect(game) {
       announce(game, `Tienes la llave: ${objective(game)}`, 3);
       emit(game, 'key');
     }
-    // Ya está recogido: desaparece del nivel.
+    // Ya está recogido: desaparece del nivel. Si es de los que vuelven (la munición de la cueva), vuelve al rato.
     item.active = false;
+    if (item.respawn) item.timer = item.respawn;
   }
 }
 
@@ -447,19 +603,16 @@ function pressButton(game) {
 function reachDoor(game) {
   const { door, player } = game;
   if (!door) return;
-  const dx = player.x - (door.x + door.nx * TILE / 2);
-  const dz = player.z - (door.z + door.nz * TILE / 2);
+  const dx = player.x - door.fx;
+  const dz = player.z - door.fz;
   const front = dx * door.nx + dz * door.nz;
   const side = Math.abs(dx * door.nz - dz * door.nx);
-  if (front > SETTINGS.radius + 0.3 || side > DOOR_WIDTH / 2) return;
-  const last = game.level === LEVEL_COUNT - 1;
-  if (!last && !door.open) return announce(game, 'La puerta está cerrada: busca el botón', 1);
-  if (!player.hasKey) return announce(game, last ? 'Esta puerta se abre con la llave' : 'Te falta la llave: la necesitarás en el siguiente nivel', 1);
-  if (!last) return nextLevel(game);
+  if (front > SETTINGS.radius + 0.3 || side > door.width / 2) return;
+  if (door.kind === 'button' && !door.open) return announce(game, 'La puerta está cerrada: busca el botón', 1);
+  if (door.kind !== 'free' && !player.hasKey) return announce(game, door.kind === 'key' ? 'Esta puerta se abre con la llave' : 'Te falta la llave: la necesitarás en el siguiente nivel', 1);
   door.open = true;
   emit(game, 'door');
-  game.status = 'won';
-  game.result = 'Has abierto la última puerta con la llave y has escapado.';
+  nextLevel(game);
 }
 
 // Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
@@ -516,7 +669,7 @@ export function updateGame(game, input, dt) {
   // yaw es hacia dónde miras. El seno y el coseno convierten «hacia delante» en metros de x y de z.
   moveBody(game.player, (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * speed, (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) * speed);
   // 4) ¿Has recogido algo? ¿Has pisado el botón? ¿Has llegado a la puerta?
-  collect(game);
+  collect(game, dt);
   pressButton(game);
   reachDoor(game);
   if (game.status !== 'playing') return;
@@ -532,7 +685,9 @@ export function updateGame(game, input, dt) {
     // De aquí al final del bucle, solo llegan los perseguidores.
     enemy.pathTimer -= dt;
     const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
-    if (distance > 1.05) {
+    // Si está a punto de pegarte pero hay una pared en medio (los tabiques del piso son finos), sigue andando.
+    const sees = lineOfSight(enemy, game.player);
+    if (distance > enemy.reach - 0.25 || !sees) {
       // Calcular el camino cuesta, así que solo se recalcula cada 0.6 segundos.
       if (enemy.pathTimer <= 0) {
         enemy.path = findPath(enemy, game.player);
@@ -546,20 +701,21 @@ export function updateGame(game, input, dt) {
       }
       // Si está en tu casilla, o cerca y te ve, se olvida del camino y va directo a por ti.
       const sameCell = cellAt(enemy.x, enemy.z).col === cellAt(game.player.x, game.player.z).col && cellAt(enemy.x, enemy.z).row === cellAt(game.player.x, game.player.z).row;
-      if (sameCell || (distance < 4 && lineOfSight(enemy, game.player))) target = game.player;
+      // «Directo» solo si su cuerpo entero cabe por todo el camino (si no, se quedaría atascado en una esquina).
+      if ((sameCell && sees) || (distance < 4 && sees && clearWalk(enemy, game.player))) target = game.player;
       // Da un paso hacia su objetivo.
       if (target) {
         const dx = target.x - enemy.x;
         const dz = target.z - enemy.z;
         const norm = Math.hypot(dx, dz) || 1;
-        const step = Math.min(norm, SETTINGS.enemySpeed * dt);
+        const step = Math.min(norm, enemy.speed * dt);
         moveBody(enemy, dx / norm * step, dz / norm * step, SETTINGS.enemyRadius);
       }
     }
     // Te pega si está cerca, te ve y ya ha pasado la espera desde su último golpe.
-    if (distance < 1.3 && enemy.cooldown <= 0 && lineOfSight(enemy, game.player)) {
-      damagePlayer(game, SETTINGS.enemyDamage);
-      enemy.cooldown = SETTINGS.attackDelay;
+    if (distance < enemy.reach && enemy.cooldown <= 0 && sees) {
+      damagePlayer(game, enemy.damage);
+      enemy.cooldown = enemy.attackDelay;
       if (game.status !== 'playing') break;
     }
   }
