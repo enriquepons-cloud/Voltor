@@ -36,7 +36,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 ## Reglas
 
-- Elimina a los seis enemigos o escapa: coge la llave (sala del noroeste, vigilada por tiradores) y pisa el botón de salida del sur. Los perseguidores aguantan tres impactos y los tiradores, dos.
+- Hay dos niveles y las bajas no hacen ganar. Nivel 1: coge la llave (sala del noroeste, vigilada por tiradores), pisa el botón del sur para abrir la puerta del este y sal por ella; sin la llave no te deja pasar. Nivel 2: es otro mapa, y la puerta del sur se abre con la llave del nivel 1. Pasas de nivel con la vida, el escudo y las balas que tenías. Los perseguidores aguantan tres impactos y los tiradores, dos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
 - Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
@@ -45,7 +45,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - Todos los objetos se recogen automáticamente al pasar por encima, sin pulsar una tecla. Desaparecen al recogerlos y vuelven al reiniciar; si el recurso ya está al máximo, se conservan en el suelo.
 - El escudo absorbe el daño antes que la vida. Por ejemplo, con 10 de escudo, un ataque de 12 gasta el escudo y resta solo 2 de vida.
 - Al perder vida o escudo la pantalla destella en rojo. Al disparar, la pistola retrocede un poco.
-- Pierdes al quedarte sin vida o sin munición cuando ya no quedan cajas. Si tienes la llave no pierdes por munición: todavía puedes ir al botón y escapar.
+- Pierdes al quedarte sin vida. Sin munición no se pierde: todavía puedes correr hasta la puerta.
 - Escape libera el ratón y pausa la partida. Cambiar de pestaña también la pausa.
 
 ## Archivos
@@ -59,17 +59,17 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - `server.mjs`: servidor local del juego, de los modelos GLB y de la página principal del repositorio.
 - `tests/`: pruebas de funcionamiento.
 
-El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se ha exportado `Armes/pistola.blend1` a `Pistola/Pistola.glb`, conservando el archivo original. Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
+El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se usa `Pistola/pistolaAColor.glb`, la versión pintada de `Pistola/Pistola.glb` (exportada de `Armes/pistola.blend1`, que se conserva). Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
 
 El botón Jugar se activa cuando todos los modelos han cargado (o han fallado); si tardan más de 8 segundos se puede jugar igualmente. En pantallas Retina el dibujo se limita a 2 píxeles por punto para mantener los 60 fotogramas, y los saltos enormes de ratón que a veces envía Chrome en Mac al capturarlo se ignoran.
 
-Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el equipo: `Malvats/malvat.glb`, `Farmaciola/Farmaciola.glb`, `Escut/Escut.glb` y `CaixaBales/CaixaBala.glb`. Los enemigos giran para mirar al jugador. Si un modelo no carga, aparece su figura provisional; si falla la pistola, se mantienen las manos y se puede seguir disparando. El servidor local sirve los modelos desde `Informacio_web/assets/Modelos 3D/`; no hace falta copiarlos a otra carpeta. La llave (`Clau/Clau.glb`) y el botón (`Boto/boto.glb` y `boto_presionat.glb`) abren la salida.
+Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el equipo: `Malvats/malvat.glb`, `Farmaciola/Farmaciola.glb`, `Escut/Escut.glb` y `CaixaBales/CaixaBala.glb`. Los enemigos giran para mirar al jugador. Si un modelo no carga, aparece su figura provisional; si falla la pistola, se mantienen las manos y se puede seguir disparando. El servidor local sirve los modelos desde `Informacio_web/assets/Modelos 3D/`; no hace falta copiarlos a otra carpeta. La llave (`Clau/Clau.glb`) y el botón (`Boto/boto.glb` y `boto_presionat.glb`) abren las puertas. Las puertas usan el modelo `Porta Fusta/porta_fuesta.glb`: el marco queda fijo en el muro y la hoja gira hacia dentro, con luz al fondo del hueco. La del nivel 2 se tiñe de azul, con marco dorado y cerradura. Si el modelo no carga, se ve una puerta hecha con cajas.
 
 Los enemigos son el malvado animado de Mixamo en formato FBX (`FBXLoader` de Three.js): rojos los perseguidores y azules los tiradores. El archivo del idle (`AnimacionsMalvat/Malvat IDLE`) trae la malla, la piel y el esqueleto; las demás animaciones (`AnimacionsMalvat/AnimacionsMalvat`) solo traen movimiento y se aplican sobre ese esqueleto: reposo, correr, zarpazo al estar pegado al jugador, lanzamiento (`Goalie Throw`, el ataque a distancia de los tiradores, que suelta justo cuando disparan) y morir. Si no cargan, se usa el modelo quieto (los tiradores, con pistola).
 
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
-Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. El mapa se representa con un array de cadenas: `#` pared, `P` jugador, `E` enemigo, `A` munición, `H` botiquín y `S` escudo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
+Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. El mapa se representa con un array de cadenas: `#` pared, `P` jugador, `E` perseguidor, `T` tirador, `A` munición, `H` botiquín, `S` escudo, `K` llave, `B` botón y `D` puerta. Cada nivel tiene su mapa y sus muebles; al pasar de nivel se quita el escenario y se monta el nuevo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
 
 No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` y `.fbx` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
 
@@ -77,7 +77,7 @@ No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. 
 
 Los audios del equipo están en `Informacio_web/assets/Audios/` y se sirven igual que los modelos. Suenan el disparo (`Dispar.mp3`, con dos disparos que se alternan), la recarga (`Recarregar.mp3`), los pasos en bucle mientras caminas y más rápidos al correr (`Pasos.mp3`) y la recogida de munición, botiquín y escudo (`Agafar municio.mp3`, `Curació.mp3`, `Posar armadura.mp3`). Coger una caja de munición durante una recarga corta el sonido de recarga. Todo se silencia al pausar.
 
-El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librerías añadidas. Los MP3 tienen silencios y varios sonidos seguidos, así que `src/audio.js` reproduce solo el trozo útil de cada uno (`offset` y `duration`, en segundos) y no hace falta recortarlos. El navegador solo permite sonido tras un clic, por eso el audio se crea al pulsar Jugar. Si un archivo falla, el juego sigue en silencio. `Obrint porta.mp3` suena al pulsar el botón de salida con la llave.
+El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librerías añadidas. Los MP3 tienen silencios y varios sonidos seguidos, así que `src/audio.js` reproduce solo el trozo útil de cada uno (`offset` y `duration`, en segundos) y no hace falta recortarlos. El navegador solo permite sonido tras un clic, por eso el audio se crea al pulsar Jugar. Si un archivo falla, el juego sigue en silencio. `Obrint porta.mp3` suena al abrirse cada puerta.
 
 ## Muebles
 

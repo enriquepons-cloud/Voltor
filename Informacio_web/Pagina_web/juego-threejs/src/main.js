@@ -8,7 +8,7 @@
 //      unas 60 veces por segundo. En cada vuelta:
 //      lee las teclas -> actualiza la partida -> dibuja -> actualiza los textos.
 // =====================================================================
-import { createGame, updateGame, fire, hitEnemy, startReload } from './core.js';
+import { createGame, updateGame, fire, hitEnemy, startReload, objective, LEVEL_COUNT } from './core.js';
 import { createScene } from './scene.js';
 import { sound } from './audio.js';
 
@@ -166,7 +166,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'Elimina a los seis enemigos o coge la llave y pulsa el botón para escapar.';
+    description.textContent = 'Coge la llave, pulsa el botón y sal por la puerta. En el nivel 2, la llave abre la última puerta.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
@@ -190,11 +190,12 @@ function updateHUD() {
   setText(hud.reserve, two(player.reserve));
   setText(hud['kill-count'], `${two(game.kills)} / ${two(game.enemies.length)}`);
   setText(hud.time, `${two(Math.floor(game.elapsed / 60))}:${two(Math.floor(game.elapsed % 60))}`);
-  let combat = '';
+  // Si no hay nada más que avisar, se ve en qué nivel estás.
+  let combat = `Nivel ${game.level + 1} de ${LEVEL_COUNT}`;
   if (game.reload > 0) combat = 'Recargando...';
   else if (player.ammo === 0 && player.reserve > 0) combat = 'Sin munición. Pulsa R.';
   else if (player.ammo === 0 && game.pickups.some((item) => item.active && item.type === 'ammo')) combat = 'Sin munición. Busca una caja.';
-  else if (player.ammo === 0) combat = player.hasKey ? 'Sin munición. Corre al botón de salida.' : 'Sin munición.';
+  else if (player.ammo === 0) combat = `Sin munición: ${objective(game)}.`;
   setText(hud['combat-status'], combat);
   setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
   // Destello rojo cuando el jugador pierde vida o escudo.
