@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
 
@@ -56,72 +57,70 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
   return modelCache.get(cacheKey).then((model) => model.clone(true));
 }
 
-// Malo animado (Mixamo): un esqueleto por enemigo, por eso se clona con SkeletonUtils.
-let walkerData;
-function loadWalker(height) {
-  walkerData ??= modelLoader.loadAsync(new URL('AnimacionsMalvat/MalvatCaminantEndevant/malvatCaminantEndevant.glb', modelsURL).href).then(({ scene: model, animations }) => {
-    const clip = animations[0];
-    const bounds = new THREE.Box3().setFromObject(model, true);
-    const scale = height / Math.max(bounds.max.y - bounds.min.y, 0.001);
-    // La animación original avanza sola por el espacio; se fija para que el juego mande el movimiento.
-    const hips = clip.tracks.find((track) => /Hips\.position$/.test(track.name));
-    let strideSpeed = 1;
-    if (hips) {
-      const travel = [...hips.values].filter((_, i) => i % 3 === 1);
-      // Metros que avanza el modelo en un ciclo, ya escalado (el esqueleto trabaja en centímetros).
-      strideSpeed = (Math.max(...travel) - Math.min(...travel)) * 0.01 * scale / clip.duration;
-      for (let i = 1; i < hips.values.length; i += 3) hips.values[i] = hips.values[1];
-    }
-    const materials = new Set();
-    model.traverse((part) => {
-      if (part.isSkinnedMesh) part.frustumCulled = false;
-      if (!part.isMesh || !part.material) return;
-      for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
-        if (!materials.has(material) && material.color) {
-          materials.add(material);
-          material.metalness = Math.min(material.metalness ?? 0, 0.15);
-          material.roughness = Math.max(material.roughness ?? 1, 0.65);
-          material.color.set(0xb0584a);
+// Malo animado (Mixamo, archivos FBX de Enrique). El idle es la base: trae la malla, la piel (skinning)
+// y el esqueleto. Los demás FBX solo traen movimiento y se aplican sobre ese mismo esqueleto.
+const fbxLoader = new FBXLoader();
+const mutantURL = new URL('AnimacionsMalvat/', modelsURL);
+const MUTANT_BASE = 'Malvat IDLE/Breathing Idle (1).fbx';
+const MUTANT_CLIPS = {
+  idle: 'AnimacionsMalvat/mutant breathing idle.fbx',
+  run: 'AnimacionsMalvat/mutant run.fbx',
+  attack: 'AnimacionsMalvat/mutant swiping.fbx',
+  death: 'AnimacionsMalvat/mutant dying.fbx',
+};
+let mutantData;
+function loadMutant(height) {
+  const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
+  mutantData ??= Promise.all([load(MUTANT_BASE), ...Object.values(MUTANT_CLIPS).map(load)]).then(([model, ...sources]) => {
+    const clips = {};
+    let runTravel = 0;
+    Object.keys(MUTANT_CLIPS).forEach((name, index) => {
+      const clip = sources[index].animations[0];
+      clip.name = name;
+      // El juego mueve al enemigo: la cadera se fija en horizontal (x, z) para que la animación no lo desplace.
+      const hips = clip.tracks.find((track) => /Hips\.position$/.test(track.name));
+      if (hips) {
+        const values = hips.values;
+        if (name === 'run') runTravel = Math.abs(values[values.length - 1] - values[2]);
+        for (let i = 0; i < values.length; i += 3) {
+          values[i] = values[0];
+          values[i + 2] = values[2];
         }
       }
+      clips[name] = clip;
     });
-    return { model, clip, scale, strideSpeed, footY: bounds.min.y };
+    // Se mide de pie (primer fotograma del reposo), no con los brazos en cruz del archivo base.
+    const mixer = new THREE.AnimationMixer(model);
+    mixer.clipAction(clips.idle).play();
+    mixer.update(0);
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const scale = height / Math.max(bounds.max.y - bounds.min.y, 0.001);
+    // Metros que avanza la carrera por segundo, para mover las piernas al ritmo real del enemigo.
+    const strideSpeed = runTravel ? runTravel * scale / clips.run.duration : 1;
+    // El FBX trae un material Phong que con las luces del juego se ve blanco: se usa el mismo acabado que los GLB.
+    const skin = new THREE.MeshStandardMaterial({ color: 0xb0584a, roughness: 0.65, metalness: 0.15 });
+    model.traverse((part) => {
+      if (!part.isMesh) return;
+      if (part.isSkinnedMesh) part.frustumCulled = false;
+      part.material = skin;
+    });
+    return { model, clips, scale, strideSpeed, footY: bounds.min.y };
   });
-  return Promise.all([walkerData, loadDeathClip().catch(() => null)]).then(([{ model, clip, scale, strideSpeed, footY }, deathClip]) => {
+  return mutantData.then(({ model, clips, scale, strideSpeed, footY }) => {
     const body = cloneSkinned(model);
     const holder = new THREE.Group();
     body.scale.multiplyScalar(scale);
     body.position.y = -footY * scale;
     holder.add(body);
     const mixer = new THREE.AnimationMixer(body);
-    const walk = mixer.clipAction(clip);
-    walk.play();
-    let death = null;
-    if (deathClip) {
-      death = mixer.clipAction(deathClip);
-      death.setLoop(THREE.LoopOnce, 1);
-      death.clampWhenFinished = true;
-    }
-    return { model: holder, mixer, strideSpeed, walk, death };
+    const actions = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, mixer.clipAction(clip)]));
+    actions.death.setLoop(THREE.LoopOnce, 1);
+    actions.death.clampWhenFinished = true;
+    actions.idle.play();
+    mixer.update(0);
+    return { model: holder, mixer, strideSpeed, actions };
   });
-}
-
-// Animación de morir (mismo esqueleto Mixamo que el malo que camina).
-let deathData;
-function loadDeathClip() {
-  deathData ??= modelLoader.loadAsync(new URL('AnimacionsMalvat/MalvatMorint/MalvatMorint.glb', modelsURL).href).then(({ animations }) => {
-    const clip = animations[0];
-    // Solo se deja la caída: el desplazamiento lateral metería el cuerpo dentro de las paredes.
-    const hips = clip.tracks.find((track) => /Hips\.position$/.test(track.name));
-    if (hips) {
-      for (let i = 0; i < hips.values.length; i += 3) {
-        hips.values[i] = hips.values[0];
-        hips.values[i + 1] = hips.values[1];
-      }
-    }
-    return clip;
-  });
-  return deathData;
 }
 
 // Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
@@ -224,7 +223,7 @@ export function createScene(canvas, game) {
     const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
-    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, walk: null, death: null, dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
     const placeModel = (model) => {
       // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
       const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
@@ -240,11 +239,10 @@ export function createScene(canvas, game) {
     });
     // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
     const load = enemy.type === 'chaser'
-      ? loadWalker(1.95).then(({ model, mixer, strideSpeed, walk, death }) => {
+      ? loadMutant(1.95).then(({ model, mixer, strideSpeed, actions }) => {
         placeModel(model);
         visual.mixer = mixer;
-        visual.walk = walk;
-        visual.death = death;
+        visual.actions = actions;
         visual.strideSpeed = strideSpeed;
         return true;
       }).catch(() => staticModel())
@@ -595,32 +593,26 @@ export function createScene(canvas, game) {
           shots.splice(i, 1);
         }
       }
-      // El malo mueve las piernas solo si avanza, y al ritmo de su velocidad real.
+      // El malo animado elige su animación: morir, zarpazo si está pegado al jugador, correr si avanza o reposo.
       if (dt > 0) {
         state.enemies.forEach((enemy, index) => {
           const visual = enemies[index];
           const speed = Math.hypot(enemy.x - visual.lastX, enemy.z - visual.lastZ) / dt;
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
-          if (visual.mixer && enemy.hp > 0 && speed > 0.05) visual.mixer.update(dt * Math.min(speed / visual.strideSpeed, 3));
-          if (visual.dying) visual.mixer.update(dt);
+          if (!visual.actions) return;
+          const distance = Math.hypot(state.player.x - enemy.x, state.player.z - enemy.z);
+          const next = enemy.hp <= 0 ? 'death' : distance < 1.3 ? 'attack' : speed > 0.05 ? 'run' : 'idle';
+          if (next !== visual.current) {
+            const to = visual.actions[next];
+            to.reset().play();
+            to.crossFadeFrom(visual.actions[visual.current], 0.2, false);
+            visual.current = next;
+            visual.dying = next === 'death';
+          }
+          if (next === 'run') visual.actions.run.timeScale = Math.min(speed / visual.strideSpeed, 2);
+          visual.mixer.update(dt);
         });
       }
-      // Al morir empieza la caída; al reiniciar la partida vuelve a caminar.
-      state.enemies.forEach((enemy, index) => {
-        const visual = enemies[index];
-        if (!visual.death) return;
-        if (enemy.hp <= 0 && !visual.dying) {
-          visual.dying = true;
-          visual.walk.stop();
-          visual.death.reset().play();
-          visual.mixer.update(0);
-        } else if (enemy.hp > 0 && visual.dying) {
-          visual.dying = false;
-          visual.death.stop();
-          visual.walk.reset().play();
-          visual.mixer.update(0);
-        }
-      });
       // La llave gira despacio para llamar la atención.
       for (const key of keyPickups) key.rotation.y += dt * 1.6;
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
