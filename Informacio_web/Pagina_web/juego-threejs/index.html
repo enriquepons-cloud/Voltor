@@ -51,7 +51,8 @@
   <div id="damage-flash" aria-hidden="true"></div>
   <div id="combat-status" role="status"></div>
   <p id="toast" role="status"></p>
-  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="screen-title">
+  <!-- inert: no se puede usar mientras el menú del sobre esté delante (intro.js lo quita al acabar). -->
+  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="screen-title" inert>
     <div class="menu">
       <h1 id="screen-title">Voltor</h1>
       <p id="screen-description">Coge la llave, pulsa el botón y sal por la puerta. En el nivel 2, la llave abre la última puerta.</p>
@@ -63,8 +64,24 @@
       <p id="input-hint">Haz clic en Jugar para capturar el ratón.</p>
     </div>
   </section>
+  <!-- Menú del sobre e intro (de Eric): va por encima de la pantalla de inicio y se quita al acabar. -->
+  <section id="intro" aria-label="Menú de inicio">
+    <div class="intro-escena">
+      <img id="intro-still" src="../../assets/Menu/Sobre.png" alt="Voltor: un sobre cerrado con un sello de cera">
+      <video id="intro-clip" muted playsinline preload="auto" aria-hidden="true"></video>
+      <button id="intro-envelope" type="button" aria-label="Abrir el sobre y ver la intro"></button>
+      <p class="intro-ayuda">Haz clic en el sobre para empezar</p>
+    </div>
+    <video id="intro-movie" playsinline hidden></video>
+    <button id="intro-skip" type="button" hidden>Saltar intro ⏭</button>
+  </section>
   <noscript>Necesitas activar JavaScript para jugar.</noscript>
   <script type="module">
+    import('./src/intro.js').catch((error) => {
+      console.error(error);
+      document.querySelector('#intro')?.remove(); // sin menú, se ve directamente la pantalla de inicio
+      document.querySelector('#overlay').inert = false;
+    });
     import('./src/main.js').catch((error) => {
       console.error(error);
       document.querySelector('#screen-title').textContent = 'No se pudo iniciar';
