@@ -11,6 +11,8 @@ const SOUNDS = {
   ammo: { file: 'Agafar municio.mp3', parts: [[1.2, 1.4]], volume: 0.8 },
   health: { file: 'Curació.mp3', parts: [[1.05, 3.7]], volume: 0.6 },
   shield: { file: 'Posar armadura.mp3', parts: [[0.1, 0.95]], volume: 0.8 },
+  key: { file: 'Agafar municio.mp3', parts: [[1.2, 1.4]], volume: 0.8 },
+  door: { file: 'Obrint porta.mp3', parts: [[2.15, 1.25]], volume: 0.9 }, // el botón abre la salida
   steps: { file: 'Pasos.mp3', loop: [0.2, 4.1], volume: 0.45 }, // se repite mientras el jugador camina
 };
 
