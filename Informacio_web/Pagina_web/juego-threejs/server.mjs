@@ -1,3 +1,13 @@
+// =====================================================================
+// server.mjs — EL SERVIDOR
+//
+// Es lo que arranca `npm start`. Hace una sola cosa: cuando el navegador pide
+// una dirección (por ejemplo /src/main.js), busca ese archivo en el disco y se lo manda.
+// Hace falta porque, abriendo el index.html con doble clic, el navegador no deja
+// cargar módulos de JavaScript ni modelos 3D.
+//
+// Aquí no hay nada de las reglas del juego: para entender el juego te lo puedes saltar.
+// =====================================================================
 import { createServer } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
@@ -11,11 +21,13 @@ const mounts = [
   { prefix: '/Pagina_web/', folder: resolve(siteRoot, 'Pagina_web') },
   { prefix: '/', folder: root },
 ];
+// Al mandar un archivo hay que decirle al navegador de qué tipo es. Se sabe por la extensión.
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg',
 };
+// El puerto es el número que va después de los dos puntos en la dirección. Si no se dice otro, 5173.
 const port = Number(process.env.PORT ?? 5173);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
   console.error(`PORT no es un puerto válido: ${process.env.PORT}. Prueba: PORT=5174 npm start`);
@@ -29,6 +41,8 @@ async function realFolder(folder) {
   return realFolders.get(folder);
 }
 
+// Convierte la dirección que pide el navegador en un archivo del disco.
+// Los dos `throw` son de seguridad: impiden usar algo como /../../ para leer archivos de fuera del proyecto.
 async function findFile(pathname) {
   const mount = mounts.find(({ prefix }) => pathname.startsWith(prefix));
   const base = await realFolder(mount.folder);
@@ -44,6 +58,9 @@ async function findFile(pathname) {
   return { file };
 }
 
+// Esto se ejecuta con cada petición. req = lo que pide el navegador, res = lo que se le contesta.
+// Los números son códigos HTTP: 200 = aquí lo tienes, 301 = está en otra dirección,
+// 404 = no existe, 405 = eso no está permitido.
 const server = createServer(async (req, res) => {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -73,6 +90,7 @@ server.on('error', (error) => {
   console.error(error.code === 'EADDRINUSE' ? `El puerto ${port} está ocupado. Prueba: PORT=5174 npm start` : error.message);
   process.exitCode = 1;
 });
+// Arranca el servidor. 127.0.0.1 es «este mismo ordenador»: desde fuera no puede entrar nadie.
 server.listen(port, '127.0.0.1', () => {
   const { port: realPort } = server.address();
   console.log(`V O L T O R · Sector 07 → http://127.0.0.1:${realPort}\nPágina principal → http://127.0.0.1:${realPort}/Pagina_web/\nCtrl+C para detener el servidor.`);
