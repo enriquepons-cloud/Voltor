@@ -36,7 +36,11 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 
 ## Reglas
 
-- Hay dos niveles y las bajas no hacen ganar. Nivel 1: coge la llave (sala del noroeste, vigilada por tiradores), pisa el botón del sur para abrir la puerta del este y sal por ella; sin la llave no te deja pasar. Nivel 2: es otro mapa, y la puerta del sur se abre con la llave del nivel 1. Pasas de nivel con la vida, el escudo y las balas que tenías. Los perseguidores aguantan tres impactos y los tiradores, dos.
+- Hay cuatro niveles y las bajas no hacen ganar. Pasas de nivel con la vida, el escudo, las balas y la llave que tenías. Los perseguidores aguantan tres impactos y los tiradores, dos.
+  - Nivel 1, el piso (escenario `Pis` de Eric): sal de casa por la puerta de la entrada.
+  - Nivel 2, sector 7: coge la llave (sala del noroeste, vigilada por tiradores), pisa el botón del sur para abrir la puerta del este y sal por ella; sin la llave no te deja pasar.
+  - Nivel 3, sector 8: la puerta del sur se abre con la llave del nivel 2.
+  - Nivel 4, la cueva del casero (escenario `SalaBoss` de Eric): el casero es grande, pega fuerte y aguanta doce impactos. Al derrotarlo, ganas. Aquí la munición vuelve a salir a los 10 segundos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
 - Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
@@ -55,9 +59,11 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - `src/main.js`: teclado, ratón, pausa y bucle de juego.
 - `src/audio.js`: sonidos con las clases de audio de Three.js (disparo, recarga, pasos y suministros).
 - `src/scene.js`: cámara, paredes, muebles, enemigos, suministros y efectos de disparo con Three.js.
-- `src/core.js`: mapa, muebles, colisiones, enemigos, vida y munición.
+- `src/core.js`: niveles, muebles, colisiones, enemigos, vida y munición.
+- `src/escenaris.js`: paredes de los escenarios de Eric (generado, no se edita a mano).
 - `server.mjs`: servidor local del juego, de los modelos GLB y de la página principal del repositorio.
 - `tests/`: pruebas de funcionamiento.
+- `tools/escenaris.mjs`: saca las paredes de los escenarios de Eric y las guarda en `src/escenaris.js`.
 
 El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se usa `Pistola/pistolaAColor.glb`, la versión pintada de `Pistola/Pistola.glb` (exportada de `Armes/pistola.blend1`, que se conserva). Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
 
@@ -71,7 +77,20 @@ Los enemigos son el malvado animado de Mixamo en formato FBX (`FBXLoader` de Thr
 
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
-Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. El mapa se representa con un array de cadenas: `#` pared, `P` jugador, `E` perseguidor, `T` tirador, `A` munición, `H` botiquín, `S` escudo, `K` llave, `B` botón y `D` puerta. Cada nivel tiene su mapa y sus muebles; al pasar de nivel se quita el escenario y se monta el nuevo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
+Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. Los niveles están en `LEVELS` de `src/core.js`. Los sectores 7 y 8 se representan con un array de cadenas: `#` pared, `P` jugador, `E` perseguidor, `T` tirador, `A` munición, `H` botiquín, `S` escudo, `K` llave, `B` botón y `D` puerta. Al pasar de nivel se quita el escenario y se monta el nuevo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
+
+## Escenarios de Eric
+
+El piso (`Pis/Pis.glb`) y la cueva del casero (`SalaBoss/SalaBoss.glb`) se ven tal como Eric los hizo en Blender. Para chocar con sus paredes, `tools/escenaris.mjs` corta cada modelo con planos horizontales y guarda las líneas de pared en `src/escenaris.js`. Si Eric cambia un escenario, hay que volver a generarlas:
+
+```bash
+node tools/escenaris.mjs
+```
+
+- En `src/escenaris.js` el piso está a escala 1,25 (mide 12 × 12 m) y la cueva, a escala 1.
+- Jugador y enemigos chocan con esas líneas; los enemigos buscan el camino por casillas pequeñas (25 cm en el piso, 50 cm en la cueva).
+- Las paredes no dejan pasar la vista ni los disparos. Las estalagmitas de la cueva bloquean el paso; las estalactitas del techo, no.
+- En estos niveles los muebles se colocan en metros (`x`, `z`), no por casillas.
 
 No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` y `.fbx` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
 
@@ -83,7 +102,7 @@ El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librería
 
 ## Muebles
 
-El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`), mesas con sillas (`Taula`) y los dos libros (`Llibre`). Su lista está en `PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. Los armarios y sofás se pegan a la pared de su casilla.
+El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`), mesas con sillas (`Taula`) y los dos libros (`Llibre`). En los sectores, su lista está en `BLOCK_PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. En los escenarios de Eric, cada nivel de `LEVELS` lleva sus muebles en `props`. Los armarios y sofás se pegan a la pared de su casilla.
 
 - Armarios, sofás, sillones y mesas son sólidos: el jugador y los enemigos los rodean, y los enemigos no los atraviesan al perseguirte. Tapan la vista, así que un enemigo detrás de un mueble no ataca.
 - Los disparos chocan con una caja del tamaño del mueble, no con sus miles de triángulos. A la altura de los ojos (1,6 m) pasan por encima de los muebles bajos, pero si apuntas hacia abajo detrás de ellos se frenan.
