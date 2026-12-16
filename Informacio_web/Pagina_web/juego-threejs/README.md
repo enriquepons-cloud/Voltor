@@ -45,7 +45,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - Todos los objetos se recogen automáticamente al pasar por encima, sin pulsar una tecla. Desaparecen al recogerlos y vuelven al reiniciar; si el recurso ya está al máximo, se conservan en el suelo.
 - El escudo absorbe el daño antes que la vida. Por ejemplo, con 10 de escudo, un ataque de 12 gasta el escudo y resta solo 2 de vida.
 - Al perder vida o escudo la pantalla destella en rojo. Al disparar, la pistola retrocede un poco.
-- Pierdes al quedarte sin vida o sin munición cuando ya no quedan cajas.
+- Pierdes al quedarte sin vida o sin munición cuando ya no quedan cajas. Si tienes la llave no pierdes por munición: todavía puedes ir al botón y escapar.
 - Escape libera el ratón y pausa la partida. Cambiar de pestaña también la pausa.
 
 ## Archivos
@@ -65,11 +65,13 @@ El botón Jugar se activa cuando todos los modelos han cargado (o han fallado); 
 
 Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el equipo: `Malvats/malvat.glb`, `Farmaciola/Farmaciola.glb`, `Escut/Escut.glb` y `CaixaBales/CaixaBala.glb`. Los enemigos giran para mirar al jugador. Si un modelo no carga, aparece su figura provisional; si falla la pistola, se mantienen las manos y se puede seguir disparando. El servidor local sirve los modelos desde `Informacio_web/assets/Modelos 3D/`; no hace falta copiarlos a otra carpeta. La llave (`Clau/Clau.glb`) y el botón (`Boto/boto.glb` y `boto_presionat.glb`) abren la salida.
 
+Los perseguidores son el malvado animado de Mixamo en formato FBX (`FBXLoader` de Three.js). El archivo del idle (`AnimacionsMalvat/Malvat IDLE`) trae la malla, la piel y el esqueleto; las demás animaciones (`AnimacionsMalvat/AnimacionsMalvat`) solo traen movimiento y se aplican sobre ese esqueleto: reposo, correr, zarpazo al estar pegado al jugador y morir. Si no cargan, se usa el modelo quieto.
+
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
 Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. El mapa se representa con un array de cadenas: `#` pared, `P` jugador, `E` enemigo, `A` munición, `H` botiquín y `S` escudo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
 
-No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
+No hay radar, texturas de paredes, luces de colores ni animaciones decorativas. Los modelos `.glb` y `.fbx` locales se cargan durante la partida; instalar dependencias necesita Internet. No incluye controles táctiles, multijugador ni guardado.
 
 ## Sonidos
 
