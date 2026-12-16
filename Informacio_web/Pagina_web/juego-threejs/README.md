@@ -45,7 +45,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - Todos los objetos se recogen automáticamente al pasar por encima, sin pulsar una tecla. Desaparecen al recogerlos y vuelven al reiniciar; si el recurso ya está al máximo, se conservan en el suelo.
 - El escudo absorbe el daño antes que la vida. Por ejemplo, con 10 de escudo, un ataque de 12 gasta el escudo y resta solo 2 de vida.
 - Al perder vida o escudo la pantalla destella en rojo. Al disparar, la pistola retrocede un poco.
-- Pierdes al quedarte sin vida o sin munición cuando ya no quedan cajas.
+- Pierdes al quedarte sin vida o sin munición cuando ya no quedan cajas. Si tienes la llave no pierdes por munición: todavía puedes ir al botón y escapar.
 - Escape libera el ratón y pausa la partida. Cambiar de pestaña también la pausa.
 
 ## Archivos
