@@ -44,6 +44,33 @@ test('el servidor sirve el juego, los modelos y la página principal, y bloquea 
     assert.equal((await get('/%00')).status, 404);
     assert.equal((await get('/%E0%A4%A')).status, 404);
     assert.equal((await get('/', { method: 'POST' })).status, 405);
+    // El vídeo de la intro se sirve como vídeo y a trozos (para poder verlo sin descargarlo entero).
+    const video = '/assets/Video%20Intro/Voltor_intro_video.mp4';
+    const whole = await get(video, { method: 'HEAD' });
+    assert.equal(whole.headers.get('content-type'), 'video/mp4');
+    assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+    const size = Number(whole.headers.get('content-length'));
+    const part = await get(video, { headers: { Range: 'bytes=10-19' } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), `bytes 10-19/${size}`);
+    assert.equal((await part.arrayBuffer()).byteLength, 10);
+    const tail = await get(video, { headers: { Range: 'bytes=-4' } });
+    assert.equal(tail.status, 206); assert.equal((await tail.arrayBuffer()).byteLength, 4);
+    const outside = await get(video, { headers: { Range: `bytes=${size}-` } });
+    assert.equal(outside.status, 416); await outside.arrayBuffer();
+    // HEAD no hace caso del Range: tamaño completo y sin Content-Range.
+    for (const range of ['bytes=10-19', `bytes=${size}-`]) {
+      const headRange = await get(video, { method: 'HEAD', headers: { Range: range } });
+      assert.equal(headRange.status, 200);
+      assert.equal(Number(headRange.headers.get('content-length')), size);
+      assert.equal(headRange.headers.get('content-range'), null);
+    }
+    // Cortar una descarga a medias no deja el servidor colgado.
+    const stop = new AbortController();
+    const cut = await get(video, { signal: stop.signal });
+    await cut.body.getReader().read();
+    stop.abort();
+    assert.equal((await get(video, { headers: { Range: 'bytes=0-3' } })).status, 206);
     const head = await get('/', { method: 'HEAD' });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), '');
