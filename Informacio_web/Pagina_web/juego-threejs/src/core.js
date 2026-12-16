@@ -212,7 +212,8 @@ export function startReload(game) {
 export function fire(game) {
   if (game.status !== 'playing' || game.reload > 0 || game.fireCooldown > 0) return false;
   if (game.player.ammo <= 0) {
-    announce(game, game.player.reserve ? 'Pulsa R para recargar' : 'Busca una caja de munición');
+    const boxesLeft = game.pickups.some((item) => item.active && item.type === 'ammo');
+    announce(game, game.player.reserve ? 'Pulsa R para recargar' : boxesLeft ? 'Busca una caja de munición' : 'Corre al botón de salida');
     return false;
   }
   game.player.ammo--;
@@ -369,7 +370,8 @@ export function updateGame(game, input, dt) {
     }
   }
   separateBodies(game);
-  if (game.status === 'playing' && !game.player.ammo && !game.player.reserve && !game.pickups.some((item) => item.active && item.type === 'ammo')) {
+  // Menos si tienes la llave, porque todavía puedes ir hasta el botón y escapar.
+  if (game.status === 'playing' && !game.player.hasKey && !game.player.ammo && !game.player.reserve && !game.pickups.some((item) => item.active && item.type === 'ammo')) {
     game.status = 'lost';
     game.result = 'No queda munición. Los perseguidores aguantan tres impactos y los tiradores, dos.';
   }

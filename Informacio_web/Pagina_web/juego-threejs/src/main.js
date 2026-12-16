@@ -150,7 +150,9 @@ function updateHUD() {
   setText(hud.time, `${two(Math.floor(game.elapsed / 60))}:${two(Math.floor(game.elapsed % 60))}`);
   let combat = '';
   if (game.reload > 0) combat = 'Recargando...';
-  else if (player.ammo === 0) combat = player.reserve > 0 ? 'Sin munición. Pulsa R.' : 'Sin munición. Busca una caja.';
+  else if (player.ammo === 0 && player.reserve > 0) combat = 'Sin munición. Pulsa R.';
+  else if (player.ammo === 0 && game.pickups.some((item) => item.active && item.type === 'ammo')) combat = 'Sin munición. Busca una caja.';
+  else if (player.ammo === 0) combat = player.hasKey ? 'Sin munición. Corre al botón de salida.' : 'Sin munición.';
   setText(hud['combat-status'], combat);
   setText(hud.toast, game.noticeTime > 0 && game.status === 'playing' ? game.notice : '');
   // Destello rojo cuando el jugador pierde vida o escudo.
