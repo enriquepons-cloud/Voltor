@@ -37,6 +37,8 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
           if (palette === 'health' && color.r > color.g * 1.4 && color.r > color.b * 1.4) color.set(0x278b45);
           if (palette === 'shield') color.set(color.r + color.g + color.b > 1.2 ? 0x388bea : 0x123c83);
           if (palette === 'ammo') color.set(0xb08a35);
+          // La llave no trae color: dorada para que se vea desde lejos.
+          if (palette === 'key') color.set(0xd9a93a);
           // El GLB del enemigo no trae color: se tiñe para que destaque sobre las paredes grises.
           if (palette === 'enemy') color.set(0xb0584a);
           // Los tiradores (quietos) se tiñen de azul para distinguirlos de los perseguidores rojos.
@@ -277,7 +279,17 @@ export function createScene(canvas, game) {
     let modelPath;
     let modelHeight;
     let groundOffset;
-    if (item.type === 'shield') {
+    let modelWidth = Infinity;
+    if (item.type === 'key') {
+      // Llave dorada provisional: anilla y paletón.
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 8, 16), brassMaterial);
+      ring.position.y = 0.16;
+      fallback.add(ring);
+      box(fallback, 0.04, 0.26, 0.04, 0, -0.06, 0, brassMaterial);
+      box(fallback, 0.08, 0.04, 0.04, 0.04, -0.15, 0, brassMaterial);
+      // El modelo viene tumbado: se limita su largo a 45 cm y se pone de pie al cargar.
+      modelPath = 'Clau/Clau.glb'; modelHeight = 10; modelWidth = 0.45; groundOffset = 0.75;
+    } else if (item.type === 'shield') {
       // Borde azul oscuro e interior azul claro en las dos caras.
       const shape = new THREE.Shape();
       shape.moveTo(-0.3, 0.3);
@@ -329,14 +341,52 @@ export function createScene(canvas, game) {
       modelPath = 'CaixaBales/CaixaBala.glb'; modelHeight = 0.62; groundOffset = 0.02;
     }
     group.position.set(item.x, groundOffset, item.z);
-    modelLoads.push(loadModel(modelPath, modelHeight, item.type).then((model) => {
+    modelLoads.push(loadModel(modelPath, modelHeight, item.type, modelWidth).then((model) => {
       fallback.visible = false;
+      if (item.type === 'key') {
+        // De pie y centrada, para que gire sobre sí misma flotando.
+        model.rotation.x = Math.PI / 2;
+        model.position.sub(new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()));
+      }
       group.add(model);
       return true;
     }).catch(() => false));
     scene.add(group);
     return group;
   });
+
+  const keyPickups = pickups.filter((group, index) => game.pickups[index].type === 'key');
+
+  // Botón de salida: suelto y pulsado son dos modelos del equipo; se ve uno u otro.
+  const button = new THREE.Group();
+  button.name = 'boton-salida';
+  const buttonUp = new THREE.Group();
+  const buttonDown = new THREE.Group();
+  buttonDown.visible = false;
+  button.add(buttonUp, buttonDown);
+  if (game.button) {
+    button.position.set(game.button.x, 0, game.button.z);
+    // Figuras provisionales: base gris y pulsador rojo (más bajo cuando está pulsado).
+    const buttonBaseMaterial = new THREE.MeshLambertMaterial({ color: 0x5c6167 });
+    const buttonTopMaterial = new THREE.MeshLambertMaterial({ color: 0xc23b30 });
+    for (const [holder, top] of [[buttonUp, 0.16], [buttonDown, 0.06]]) {
+      const fallback = new THREE.Group();
+      box(fallback, 0.8, 0.12, 0.8, 0, 0.06, 0, buttonBaseMaterial);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, top, 20), buttonTopMaterial);
+      cap.position.y = 0.12 + top / 2;
+      fallback.add(cap);
+      holder.add(fallback);
+    }
+    // Los dos modelos miden lo mismo de ancho: se escalan por el ancho para que encajen igual.
+    for (const [holder, path] of [[buttonUp, 'Boto/boto.glb'], [buttonDown, 'Boto/boto_presionat.glb']]) {
+      modelLoads.push(loadModel(path, 10, null, 0.8).then((model) => {
+        holder.clear();
+        holder.add(model);
+        return true;
+      }).catch(() => false));
+    }
+    scene.add(button);
+  }
 
   // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
   // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
@@ -515,6 +565,10 @@ export function createScene(canvas, game) {
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
     });
     state.pickups.forEach((item, index) => { pickups[index].visible = item.active; });
+    if (state.button) {
+      buttonUp.visible = !state.button.pressed;
+      buttonDown.visible = state.button.pressed;
+    }
     scene.updateMatrixWorld();
   }
 
@@ -567,6 +621,8 @@ export function createScene(canvas, game) {
           visual.mixer.update(0);
         }
       });
+      // La llave gira despacio para llamar la atención.
+      for (const key of keyPickups) key.rotation.y += dt * 1.6;
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
       recoil = Math.max(0, recoil - dt * 8);
       weapon.position.z = weaponRestZ + recoil * 0.04;
