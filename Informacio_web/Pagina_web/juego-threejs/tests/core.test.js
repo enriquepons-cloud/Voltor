@@ -548,3 +548,45 @@ test('un jugador abatido por un tirador pierde la partida', () => {
   assert.equal(game.player.health, 0);
   assert.equal(game.status, 'lost');
 });
+
+test('la llave se recoge al pasar por encima, una sola vez, y anota su sonido', () => {
+  const game = activeGame();
+  const key = game.pickups.find((item) => item.type === 'key');
+  assert.ok(key && game.button, 'el mapa tiene una llave y un botón');
+  assert.ok(findPath(game.button, game.player).length > 0);
+  assert.equal(game.player.hasKey, false);
+  game.enemies.forEach((enemy) => { enemy.hp = 0; });
+  Object.assign(game.player, { x: key.x, z: key.z });
+  updateGame(game, {}, 0.05);
+  assert.equal(game.player.hasKey, true);
+  assert.equal(key.active, false);
+  assert.deepEqual(game.events, ['key']);
+  updateGame(game, {}, 0.05);
+  assert.deepEqual(game.events, ['key']);
+});
+
+test('el botón sin llave solo avisa; con la llave se pulsa, suena la puerta y se gana', () => {
+  const game = activeGame();
+  game.enemies.forEach((enemy) => { enemy.hp = 0; });
+  Object.assign(game.player, { x: game.button.x, z: game.button.z });
+  updateGame(game, {}, 0.05);
+  assert.equal(game.status, 'playing');
+  assert.equal(game.button.pressed, false);
+  assert.match(game.notice, /llave/);
+  game.player.hasKey = true;
+  updateGame(game, {}, 0.05);
+  assert.equal(game.status, 'won');
+  assert.equal(game.button.pressed, true);
+  assert.ok(game.events.includes('door'));
+  assert.match(game.result, /escapado/);
+});
+
+test('una partida nueva devuelve la llave a su sitio y el botón sin pulsar', () => {
+  const game = activeGame();
+  game.player.hasKey = true; game.button.pressed = true;
+  game.pickups.find((item) => item.type === 'key').active = false;
+  const fresh = createGame();
+  assert.equal(fresh.player.hasKey, false);
+  assert.equal(fresh.button.pressed, false);
+  assert.ok(fresh.pickups.find((item) => item.type === 'key').active);
+});
