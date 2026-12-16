@@ -93,14 +93,28 @@ const MUTANT_CLIPS = {
   run: 'AnimacionsMalvat/mutant run.fbx',
   attack: 'AnimacionsMalvat/mutant swiping.fbx',
   death: 'AnimacionsMalvat/mutant dying.fbx',
+  throw: 'AnimacióLlençamentObjecte/Goalie Throw.fbx', // ataque a distancia de los tiradores
+};
+// El lanzamiento suelta el objeto a los 1,63 s del clip; se reproduce al doble de velocidad
+// para que quepa entre disparo y disparo, y empieza antes del disparo para soltar justo a tiempo.
+const THROW_SPEED = 2;
+const THROW_LEAD = 1.63 / THROW_SPEED;
+// Cada tipo de enemigo tiene su color, con el mismo acabado que los modelos GLB.
+const mutantSkins = new Map();
+const mutantSkin = (color) => {
+  if (!mutantSkins.has(color)) mutantSkins.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15 }));
+  return mutantSkins.get(color);
 };
 let mutantData;
-function loadMutant(height) {
+function loadMutant(height, color) {
   const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
   mutantData ??= Promise.all([load(MUTANT_BASE), ...Object.values(MUTANT_CLIPS).map(load)]).then(([model, ...sources]) => {
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> origin/MS3
 =======
 >>>>>>> origin/MS3
     // El FBX trae la luz y la cámara de la escena de Blender (una luz de intensidad 1000 que lo dejaba todo blanco): fuera.
@@ -108,6 +122,9 @@ function loadMutant(height) {
     model.traverse((part) => { if (part.isLight || part.isCamera) extras.push(part); });
     extras.forEach((part) => part.removeFromParent());
 <<<<<<< HEAD
+<<<<<<< HEAD
+>>>>>>> origin/MS3
+=======
 >>>>>>> origin/MS3
 =======
 >>>>>>> origin/MS3
@@ -137,17 +154,15 @@ function loadMutant(height) {
     const scale = height / Math.max(bounds.max.y - bounds.min.y, 0.001);
     // Metros que avanza la carrera por segundo, para mover las piernas al ritmo real del enemigo.
     const strideSpeed = runTravel ? runTravel * scale / clips.run.duration : 1;
-    // El FBX trae un material Phong que con las luces del juego se ve blanco: se usa el mismo acabado que los GLB.
-    const skin = new THREE.MeshStandardMaterial({ color: 0xb0584a, roughness: 0.65, metalness: 0.15 });
     model.traverse((part) => {
-      if (!part.isMesh) return;
       if (part.isSkinnedMesh) part.frustumCulled = false;
-      part.material = skin;
     });
     return { model, clips, scale, strideSpeed, footY: bounds.min.y };
   });
   return mutantData.then(({ model, clips, scale, strideSpeed, footY }) => {
     const body = cloneSkinned(model);
+    // El FBX trae un material Phong que con las luces del juego se ve blanco: se usa el acabado de los GLB.
+    body.traverse((part) => { if (part.isMesh) part.material = mutantSkin(color); });
     const holder = new THREE.Group();
     body.scale.multiplyScalar(scale);
     body.position.y = -footY * scale;
@@ -156,9 +171,12 @@ function loadMutant(height) {
     const actions = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, mixer.clipAction(clip)]));
     actions.death.setLoop(THREE.LoopOnce, 1);
     actions.death.clampWhenFinished = true;
+    actions.throw.setLoop(THREE.LoopOnce, 1);
+    actions.throw.timeScale = THROW_SPEED;
     actions.idle.play();
     mixer.update(0);
-    return { model: holder, mixer, strideSpeed, actions };
+    // De la mano derecha sale la estela del disparo de los tiradores.
+    return { model: holder, mixer, strideSpeed, actions, hand: body.getObjectByName('mixamorigRightHand') };
   });
 }
 
@@ -278,7 +296,11 @@ export function createScene(canvas, game) {
     hitbox.userData.enemyId = enemy.id;
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+=======
+    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+>>>>>>> origin/MS3
 =======
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
 >>>>>>> origin/MS3
@@ -300,15 +322,16 @@ export function createScene(canvas, game) {
       return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
     });
     // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
-    const load = enemy.type === 'chaser'
-      ? loadMutant(1.95).then(({ model, mixer, strideSpeed, actions }) => {
-        placeModel(model);
-        visual.mixer = mixer;
-        visual.actions = actions;
-        visual.strideSpeed = strideSpeed;
-        return true;
-      }).catch(() => staticModel())
-      : staticModel();
+    // Todos usan el malo animado (rojo los perseguidores, azul los tiradores, que lanzan en vez de llevar pistola).
+    // Si no carga, se queda el modelo quieto de siempre (y los tiradores, con su pistola).
+    const load = loadMutant(1.95, enemy.type === 'shooter' ? 0x5a6bb0 : 0xb0584a).then(({ model, mixer, strideSpeed, actions, hand }) => {
+      placeModel(model);
+      visual.mixer = mixer;
+      visual.actions = actions;
+      visual.strideSpeed = strideSpeed;
+      if (enemy.type === 'shooter') visual.muzzle = hand;
+      return true;
+    }).catch(() => staticModel());
     modelLoads.push(load.catch(() => false));
     return visual;
   });
@@ -636,7 +659,12 @@ export function createScene(canvas, game) {
       // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       visual.modelGroup.visible = (enemy.hp > 0 || visual.dying) && visual.modelGroup.children.length > 0;
+=======
+      // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
+      visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
+>>>>>>> origin/MS3
 =======
       // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
       visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
@@ -691,7 +719,8 @@ export function createScene(canvas, game) {
           shots.splice(i, 1);
         }
       }
-      // El malo animado elige su animación: morir, zarpazo si está pegado al jugador, correr si avanza o reposo.
+      // El malo animado elige su animación. Perseguidor: morir, zarpazo si está pegado al jugador, correr o reposo.
+      // Tirador: morir, lanzar (empieza justo antes de su disparo para soltar a tiempo) o reposo.
       if (dt > 0) {
         state.enemies.forEach((enemy, index) => {
           const visual = enemies[index];
@@ -699,15 +728,26 @@ export function createScene(canvas, game) {
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
           if (!visual.actions) return;
           const distance = Math.hypot(state.player.x - enemy.x, state.player.z - enemy.z);
-          const next = enemy.hp <= 0 ? 'death' : distance < 1.3 ? 'attack' : speed > 0.05 ? 'run' : 'idle';
-          if (next !== visual.current) {
+          let next = enemy.hp <= 0 ? 'death' : distance < 1.3 ? 'attack' : speed > 0.05 ? 'run' : 'idle';
+          let restart = false;
+          if (enemy.type === 'shooter' && enemy.hp > 0) {
+            // El tirador ve al jugador si está apuntando; su disparo llega cuando acaba de apuntar y de recargar.
+            const toShot = enemy.aim > 0 ? Math.max(SETTINGS.shooterAim - enemy.aim, enemy.cooldown) : Infinity;
+            restart = toShot <= THROW_LEAD && !visual.throwStarted;
+            visual.throwStarted = toShot <= THROW_LEAD;
+            next = restart || (visual.current === 'throw' && visual.actions.throw.isRunning()) ? 'throw' : 'idle';
+          }
+          if (next !== visual.current || restart) {
             const to = visual.actions[next];
             to.reset().play();
-            to.crossFadeFrom(visual.actions[visual.current], 0.2, false);
+            if (next !== visual.current) to.crossFadeFrom(visual.actions[visual.current], 0.15, false);
             visual.current = next;
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
             visual.dying = next === 'death';
+=======
+>>>>>>> origin/MS3
 =======
 >>>>>>> origin/MS3
 =======

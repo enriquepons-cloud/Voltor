@@ -236,7 +236,12 @@ function frame(now) {
   // 5) scene.js dibuja la imagen y aquí se actualizan los textos.
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
   view.render(game, game.status === 'playing' ? dt : 0);
+=======
+  // Tras ganar, la escena sigue avanzando para que se vea caer al último enemigo.
+  view.render(game, game.status === 'playing' || game.status === 'won' ? dt : 0);
+>>>>>>> origin/MS3
 =======
   // Tras ganar, la escena sigue avanzando para que se vea caer al último enemigo.
   view.render(game, game.status === 'playing' || game.status === 'won' ? dt : 0);
