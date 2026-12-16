@@ -1,3 +1,19 @@
+// =====================================================================
+// scene.js — LO QUE SE VE
+//
+// Dibuja el juego en 3D con Three.js. No decide ninguna regla: mira el objeto
+// `game` de core.js y pone cada cosa en su sitio.
+//
+// Palabras de Three.js que salen todo el rato:
+//   scene    -> el escenario, donde se meten todos los objetos
+//   camera   -> desde dónde se mira (aquí, tus ojos)
+//   renderer -> el que convierte escena + cámara en la imagen que ves
+//   geometry -> la forma de un objeto (caja, cilindro...)
+//   material -> su color y cómo le da la luz
+//   mesh     -> forma + material = un objeto que se puede dibujar
+//   group    -> como una carpeta de objetos que se mueven juntos
+//   .glb     -> un modelo 3D exportado desde Blender
+// =====================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -5,23 +21,30 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
 
 const modelLoader = new GLTFLoader();
+// Modelos que ya se han pedido, para no descargar dos veces el mismo archivo.
 const modelCache = new Map();
 const modelsURL = new URL('../../../assets/Modelos%203D/', import.meta.url);
 // En pantallas Retina más de 2 píxeles por punto apenas se nota y cuesta mucho.
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 
+// loadModel devuelve una «promesa»: el modelo tarda en descargarse, y con .then()
+// se dice qué hay que hacer cuando llegue (y con .catch(), qué hacer si falla).
+//   path = archivo, height = cuántos metros de alto debe medir, palette = de qué color teñirlo
 // Ajusta los modelos de Blender al tamaño del juego y los apoya en el suelo.
 function loadModel(path, height, palette, maxWidth = Infinity) {
   const cacheKey = `${path}:${height}:${palette || ''}:${maxWidth}`;
   if (!modelCache.has(cacheKey)) {
     const pending = modelLoader.loadAsync(new URL(path, modelsURL).href).then(({ scene: model }) => {
       const bounds = new THREE.Box3().setFromObject(model);
+      // Cada modelo viene de Blender con un tamaño distinto. Se mide la caja que lo envuelve
+      // y se calcula por cuánto multiplicarlo para que mida lo que queremos.
       const size = bounds.getSize(new THREE.Vector3());
       const middle = bounds.getCenter(new THREE.Vector3());
       const scale = Math.min(height / Math.max(size.y, 0.001), maxWidth / Math.max(size.x, size.z, 0.001));
       model.scale.setScalar(scale);
       model.position.set(-middle.x * scale, -bounds.min.y * scale, -middle.z * scale);
       const adjustedMaterials = new Set();
+      // traverse = pasar por todas las piezas del modelo, una a una, para retocar sus colores.
       model.traverse((part) => {
         if (!part.isMesh) return;
         part.castShadow = false;
@@ -57,6 +80,9 @@ function loadModel(path, height, palette, maxWidth = Infinity) {
   return modelCache.get(cacheKey).then((model) => model.clone(true));
 }
 
+// ----- ANIMACIONES -----
+// Un modelo animado tiene huesos por dentro (el esqueleto) y un «clip»: la grabación de cómo
+// se mueven esos huesos. El «mixer» es el reproductor: cada mixer.update(dt) avanza la animación.
 // Malo animado (Mixamo, archivos FBX de Enrique). El idle es la base: trae la malla, la piel (skinning)
 // y el esqueleto. Los demás FBX solo traen movimiento y se aplican sobre ese mismo esqueleto.
 const fbxLoader = new FBXLoader();
@@ -138,6 +164,7 @@ function createEnemyTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 32;
+  // Se pinta a mano con rectángulos: cabeza, cuerpo, brazos, piernas y ojos.
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#bbbbbb';
   ctx.fillRect(11, 2, 10, 9);
@@ -157,22 +184,28 @@ function createEnemyTexture() {
   return texture;
 }
 
+// Monta todo el escenario una sola vez, al abrir la página. Al final devuelve
+// las funciones que usa main.js: render() para dibujar, shoot() para disparar...
 export function createScene(canvas, game) {
   const modelLoads = [];
+  // ----- LO BÁSICO: renderer, escena, cámara y luces -----
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // Usar la resolución real, también en las pantallas Retina del Mac.
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x555555);
+  // 75 = grados de visión. 0.05 y 100 = distancia mínima y máxima a la que se dibuja, en metros.
   const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 100);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
+  // AmbientLight ilumina todo por igual. DirectionalLight es como el sol: viene de un lado y da volumen.
   scene.add(new THREE.AmbientLight(0xffffff, 1.5));
   const light = new THREE.DirectionalLight(0xffffff, 2);
   light.position.set(10, 20, 5);
   scene.add(light);
 
+  // Los colores. 0x999999 es lo mismo que #999999 en CSS.
   const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x999999 });
   const darkMaterial = new THREE.MeshLambertMaterial({ color: 0x444444 });
   const whiteMaterial = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
@@ -185,6 +218,7 @@ export function createScene(canvas, game) {
   const copperMaterial = new THREE.MeshLambertMaterial({ color: 0x946433 });
   // Las cajas del mismo tamaño comparten geometría (las paredes son más de cien).
   const boxGeometries = new Map();
+  // Atajo: crea una caja de ese tamaño, la pone en (x, y, z) y la mete dentro de `parent`.
   function box(parent, width, height, depth, x, y, z, material) {
     const key = `${width}x${height}x${depth}`;
     if (!boxGeometries.has(key)) boxGeometries.set(key, new THREE.BoxGeometry(width, height, depth));
@@ -194,6 +228,7 @@ export function createScene(canvas, game) {
     return mesh;
   }
 
+  // ----- SUELO, TECHO Y PAREDES: se recorre el MAP y por cada '#' se pone un bloque -----
   const size = MAP.length * TILE;
   const floor = box(scene, size, 0.2, size, size / 2, -0.1, size / 2, darkMaterial);
   const ceiling = box(scene, size, 0.2, size, size / 2, 3.9, size / 2, darkMaterial);
@@ -211,6 +246,11 @@ export function createScene(canvas, game) {
     }
   }
 
+  // ----- ENEMIGOS -----
+  // Cada enemigo son tres cosas:
+  //   sprite     -> un dibujo plano, por si el modelo 3D no ha cargado todavía
+  //   modelGroup -> el modelo 3D, que es lo que ves
+  //   hitbox     -> una caja invisible, que es a lo que le dan tus balas
   const texture = createEnemyTexture();
   const enemies = game.enemies.map((enemy) => {
     // El sprite sirve de respaldo mientras carga el modelo de Blender.
@@ -224,6 +264,7 @@ export function createScene(canvas, game) {
     hitbox.visible = false;
     hitbox.userData.enemyId = enemy.id;
     const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', dying: false, strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+    // Cuando llega el modelo: se ajusta la caja invisible a su tamaño, se añade y se quita el dibujo plano.
     const placeModel = (model) => {
       // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
       const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
@@ -269,6 +310,9 @@ export function createScene(canvas, game) {
     }).catch(() => {});
   }
 
+  // ----- OBJETOS PARA RECOGER -----
+  // De cada uno se monta primero una versión sencilla con cajas y cilindros (fallback)
+  // y se pide su modelo 3D. Cuando el modelo llega, se esconde la versión sencilla.
   const pickups = game.pickups.map((item) => {
     const group = new THREE.Group();
     group.name = `suministro:${item.id}`;
@@ -355,6 +399,7 @@ export function createScene(canvas, game) {
 
   const keyPickups = pickups.filter((group, index) => game.pickups[index].type === 'key');
 
+  // ----- BOTÓN DE SALIDA -----
   // Botón de salida: suelto y pulsado son dos modelos del equipo; se ve uno u otro.
   const button = new THREE.Group();
   button.name = 'boton-salida';
@@ -386,6 +431,7 @@ export function createScene(canvas, game) {
     scene.add(button);
   }
 
+  // ----- MUEBLES -----
   // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
   // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
   const propColliders = [];
@@ -424,6 +470,9 @@ export function createScene(canvas, game) {
   box(body, 0.2, 0.6, 0.25, 0.15, 0.3, 0.15, darkMaterial);
   scene.add(body);
 
+  // ----- MANOS Y PISTOLA -----
+  // Tienen su propia escena y su propia cámara, y se dibujan encima de todo lo demás.
+  // Si estuvieran en la escena normal, al pegarte a una pared la pistola se metería dentro.
   // Las manos se dibujan aparte para que no se recorten contra las paredes.
   const handsScene = new THREE.Scene();
   const handsCamera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.01, 5);
@@ -434,6 +483,7 @@ export function createScene(canvas, game) {
   const skinMaterial = new THREE.MeshLambertMaterial({ color: 0xc39a72 });
   const sleeveMaterial = new THREE.MeshLambertMaterial({ color: 0x50534d });
   const cuffMaterial = new THREE.MeshLambertMaterial({ color: 0x30332f });
+  // Se repite dos veces: side = -1 es la mano izquierda y side = 1, la derecha.
   for (const side of [-1, 1]) {
     const hand = new THREE.Group();
     // Postura de sujeción: mano derecha atrás y mano izquierda de apoyo delante.
@@ -474,6 +524,9 @@ export function createScene(canvas, game) {
     return true;
   }).catch(() => false);
 
+  // ----- DISPAROS -----
+  // Un Raycaster es un rayo invisible: lo lanzas en una dirección y te dice con qué choca primero.
+  // Así se sabe a qué le has dado. Se usa en shoot(), más abajo.
   const raycaster = new THREE.Raycaster();
   // Estelas cortas desde la punta del arma hasta el primer impacto.
   const shotEffects = new THREE.Group();
@@ -487,6 +540,7 @@ export function createScene(canvas, game) {
   const enemyImpactMaterial = new THREE.MeshBasicMaterial({ color: 0xffb199 });
   const shots = [];
 
+  // Dibuja tu disparo: una línea amarilla desde la punta de la pistola hasta el punto `end`.
   function showShot(end) {
     const start = shotOrigin.clone();
     if (weapon.children.length > 0) {
@@ -504,6 +558,8 @@ export function createScene(canvas, game) {
   function addTracer(start, end, lineMaterial, pointMaterial, thickness, duration) {
     const direction = end.clone().sub(start);
     const effect = new THREE.Group();
+    // La línea es un cilindro de 1 metro: se pone a mitad de camino, se estira hasta
+    // el largo del disparo y se gira para que apunte hacia donde va.
     const tracer = new THREE.Mesh(tracerGeometry, lineMaterial);
     tracer.position.copy(start).lerp(end, 0.5);
     tracer.scale.set(thickness, direction.length(), thickness);
@@ -539,12 +595,15 @@ export function createScene(canvas, game) {
     addTracer(start, end, enemyTracerMaterial, enemyImpactMaterial, 2.5, 0.2);
   }
 
+  // Borra los disparos que queden dibujados (se usa al reiniciar la partida).
   function clearShots() {
     shotEffects.clear();
     shots.length = 0;
     recoil = 0;
   }
 
+  // Copia la partida a la escena 3D: la cámara donde estás tú, cada enemigo donde dice core.js
+  // y los objetos ya recogidos, escondidos.
   function sync(state) {
     camera.position.set(state.player.x, SETTINGS.eyeHeight, state.player.z);
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
@@ -558,6 +617,7 @@ export function createScene(canvas, game) {
       enemies[index].sprite.position.set(enemy.x, 1.08, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
       // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding (muerto ya no gira).
+      // atan2 da el ángulo que hay desde el enemigo hasta ti. Por eso los enemigos siempre te miran.
       if (enemy.hp > 0) visual.modelGroup.rotation.y = Math.atan2(state.player.x - enemy.x, state.player.z - enemy.z);
       visual.hitbox.position.set(enemy.x, visual.hitboxY, enemy.z);
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
@@ -570,22 +630,29 @@ export function createScene(canvas, game) {
     scene.updateMatrixWorld();
   }
 
+  // ----- LO QUE main.js PUEDE USAR DESDE FUERA -----
   return {
     renderer, shotEffects, scene, weapon, weaponReady,
     modelsReady: Promise.all(modelLoads),
     reset: clearShots,
     enemyShot: showEnemyShot,
+    // Se llama al hacer clic. Lanza un rayo desde el centro de la pantalla (la mira) y devuelve
+    // el número del enemigo alcanzado, o null si le has dado a otra cosa.
     shoot(state) {
       sync(state);
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const targets = enemies.filter((enemy, index) => state.enemies[index].hp > 0).map((enemy) => enemy.hitbox);
+      // El [0] es lo primero que toca el rayo: si hay una pared entre tú y el enemigo, gana la pared.
       const hit = raycaster.intersectObjects([...walls, floor, ceiling, ...propColliders, ...targets], false)[0];
       const end = hit ? hit.point : raycaster.ray.at(60, new THREE.Vector3());
       showShot(end);
       return hit?.object.userData.enemyId ?? null;
     },
+    // Se llama en cada fotograma: coloca todo, avanza las animaciones y dibuja la imagen.
     render(state, dt = 0) {
       sync(state);
+      // Los disparos se ven solo unas décimas de segundo. La lista se recorre al revés
+      // porque se van borrando elementos mientras se recorre.
       for (let i = shots.length - 1; i >= 0; i--) {
         shots[i].remaining -= dt;
         if (shots[i].remaining <= 0) {
@@ -618,12 +685,14 @@ export function createScene(canvas, game) {
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
       recoil = Math.max(0, recoil - dt * 8);
       weapon.position.z = weaponRestZ + recoil * 0.04;
+      // Se dibuja en dos pasadas: primero el mundo y luego, encima, las manos con la pistola.
       renderer.autoClear = true;
       renderer.render(scene, camera);
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(handsScene, handsCamera);
     },
+    // Si cambias el tamaño de la ventana hay que avisar a las cámaras, o la imagen se deformaría.
     resize() {
       camera.aspect = handsCamera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();

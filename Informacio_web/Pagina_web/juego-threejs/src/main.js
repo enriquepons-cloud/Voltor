@@ -1,7 +1,19 @@
+// =====================================================================
+// main.js — EL QUE LO JUNTA TODO
+//
+// Si quieres entender el juego, EMPIEZA POR ESTE ARCHIVO. Hace tres cosas:
+//   1. Crea la partida (core.js) y la escena 3D (scene.js).
+//   2. Escucha el teclado, el ratón y los botones del menú.
+//   3. Arranca un bucle: la función frame(), al final del archivo, que se repite
+//      unas 60 veces por segundo. En cada vuelta:
+//      lee las teclas -> actualiza la partida -> dibuja -> actualiza los textos.
+// =====================================================================
 import { createGame, updateGame, fire, hitEnemy, startReload } from './core.js';
 import { createScene } from './scene.js';
 import { sound } from './audio.js';
 
+// Cogemos los elementos del index.html que vamos a usar.
+// querySelector('#algo') busca el elemento que tiene id="algo".
 const canvas = document.querySelector('#viewport');
 const overlay = document.querySelector('#overlay');
 const playButton = document.querySelector('#play-button');
@@ -14,15 +26,22 @@ const damageFlash = document.querySelector('#damage-flash');
 const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast']
   .map((id) => [id, document.querySelector(`#${id}`)]));
 const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
+// Las teclas que están pulsadas ahora mismo.
 const keys = new Set();
 export let game = createGame();
 export const view = createScene(canvas, game);
+// Momento del fotograma anterior, para saber cuánto tiempo ha pasado entre uno y otro.
 let lastTime = performance.now();
+// Último estado que pintó el menú, para no repintarlo si no ha cambiado.
 let lastStatus = '';
+// true mientras esperamos a que el navegador nos deje capturar el ratón.
 let requestingLock = false;
+// true si el navegador ha perdido la conexión con la gráfica y ya no se puede dibujar.
 let contextLost = false;
+// Vida + escudo en el fotograma anterior. Si ahora es menos, es que te han dado.
 let lastVitals = 0;
 
+// Partida nueva desde cero.
 function reset() {
   game = createGame();
   keys.clear();
@@ -30,6 +49,9 @@ function reset() {
   lastVitals = game.player.health + game.player.shield;
 }
 
+// Lo que pasa al pulsar Jugar.
+// «Pointer lock» significa capturar el ratón: desaparece el cursor y, al moverlo,
+// gira la cámara, como en cualquier shooter.
 async function begin() {
   if (requestingLock) return;
   if (!canvas.requestPointerLock) {
@@ -49,6 +71,7 @@ async function begin() {
   }
 }
 
+// Pausa la partida y te devuelve el cursor.
 function pause() {
   keys.clear();
   sound.stopAll();
@@ -56,8 +79,11 @@ function pause() {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
 }
 
+// addEventListener quiere decir: «cuando pase esto, ejecuta esta función».
+// De aquí a updateMenu() están todas las cosas a las que reacciona el juego.
 playButton.addEventListener('click', begin);
 restartButton.addEventListener('click', () => { reset(); begin(); });
+// Ratón capturado = se juega. Ratón suelto (por ejemplo al pulsar Esc) = pausa.
 document.addEventListener('pointerlockchange', () => {
   keys.clear();
   if (document.pointerLockElement === canvas) {
@@ -69,13 +95,20 @@ document.addEventListener('pointerlockerror', () => {
   requestingLock = false;
   hint.textContent = 'Permite capturar el ratón y vuelve a pulsar el botón.';
 });
+// Mover el ratón gira la cámara.
+//   yaw   = girar a izquierda y derecha
+//   pitch = mirar arriba y abajo
+// El 0.0022 es la sensibilidad: súbelo y la cámara girará más rápido.
 document.addEventListener('mousemove', (event) => {
   if (document.pointerLockElement !== canvas || game.status !== 'playing') return;
   // Chrome en Mac a veces envía un salto enorme al capturar el ratón: se ignora.
   if (Math.abs(event.movementX) > 300 || Math.abs(event.movementY) > 300) return;
   game.player.yaw -= event.movementX * 0.0022;
+  // Arriba y abajo tiene un tope (-1.25 y 1.25), para que la cámara no se ponga del revés.
   game.player.pitch = Math.max(-1.25, Math.min(1.25, game.player.pitch - event.movementY * 0.0022));
 });
+// Al pulsar una tecla se apunta en `keys` y al soltarla se borra.
+// Aquí todavía no se mueve nadie: eso se hace en frame(), mirando qué hay en `keys`.
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Enter' && (game.status === 'won' || game.status === 'lost') && !event.repeat) {
     event.preventDefault(); begin(); return;
@@ -86,12 +119,17 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR' && !event.repeat && startReload(game)) sound.play('reload');
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
+// Clic izquierdo = disparar. Son tres pasos:
+//   1. fire()       mira si puedes disparar y gasta la bala      (core.js)
+//   2. view.shoot() calcula a qué le has dado                    (scene.js)
+//   3. hitEnemy()   si era un enemigo, le quita vida             (core.js)
 document.addEventListener('mousedown', (event) => {
   if (event.button !== 0 || document.pointerLockElement !== canvas || !fire(game)) return;
   sound.play('shot');
   const enemyId = view.shoot(game);
   if (enemyId !== null) hitEnemy(game, enemyId);
 });
+// Si te vas a otra ventana o a otra pestaña, el juego se pausa solo.
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('resize', view.resize);
@@ -103,6 +141,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
   playButton.hidden = true; restartButton.hidden = true;
 });
 
+// Enseña o esconde el menú y le pone los textos que tocan: inicio, pausa, victoria o derrota.
 function updateMenu() {
   if (game.status === lastStatus) return;
   lastStatus = game.status;
@@ -138,8 +177,11 @@ function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+// Pone un cero delante de los números de una cifra: 7 -> "07".
 const two = (number) => String(number).padStart(2, '0');
 
+// El HUD es la información de la pantalla: vida, escudo, balas, bajas y tiempo.
+// Aquí se copian a la página los números que hay en `game`.
 function updateHUD() {
   const { player } = game;
   setText(hud.health, String(player.health));
@@ -161,10 +203,14 @@ function updateHUD() {
   lastVitals = vitals;
 }
 
+// ★ EL BUCLE DEL JUEGO ★
+// Todo lo que ves moverse pasa por esta función, unas 60 veces por segundo.
 function frame(now) {
   if (contextLost) return;
+  // 1) Cuántos segundos han pasado desde el fotograma anterior (dt = «delta time»).
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
+  // 2) Qué quiere hacer el jugador, según las teclas pulsadas.
   const input = {
     forward: keys.has('KeyW') || keys.has('ArrowUp'),
     backward: keys.has('KeyS') || keys.has('ArrowDown'),
@@ -172,7 +218,9 @@ function frame(now) {
     right: keys.has('KeyD') || keys.has('ArrowRight'),
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
   };
+  // 3) core.js mueve al jugador y a los enemigos y aplica las reglas.
   updateGame(game, input, dt);
+  // 4) core.js ha dejado apuntado lo que ha pasado. splice(0) lee esa lista y la vacía.
   // Disparos de los tiradores en este fotograma: estela roja y un sonido más suave.
   for (const shot of game.enemyShots.splice(0)) {
     view.enemyShot(game, shot);
@@ -185,9 +233,11 @@ function frame(now) {
   }
   const walking = game.status === 'playing' && (input.forward || input.backward || input.left || input.right);
   sound.setSteps(walking, input.sprint);
+  // 5) scene.js dibuja la imagen y aquí se actualizan los textos.
   view.render(game, game.status === 'playing' ? dt : 0);
   updateHUD();
   updateMenu();
+  // 6) Le pedimos al navegador que vuelva a llamar a frame(). Esto es lo que lo convierte en un bucle.
   requestAnimationFrame(frame);
 }
 
