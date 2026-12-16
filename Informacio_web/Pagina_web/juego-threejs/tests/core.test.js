@@ -212,6 +212,15 @@ test('derrota por vida cero o munición agotada sin suministros restantes', () =
   tick(empty, 0.05); assert.equal(empty.status, 'lost');
 });
 
+test('con la llave no se pierde por munición agotada y se puede escapar por el botón', () => {
+  const game = activeGame(); game.enemies = [];
+  game.player.ammo = game.player.reserve = 0; game.player.hasKey = true;
+  game.pickups.forEach((item) => { item.active = false; });
+  tick(game, 0.05); assert.equal(game.status, 'playing');
+  Object.assign(game.player, { x: game.button.x, z: game.button.z });
+  tick(game, 0.05); assert.equal(game.status, 'won');
+});
+
 test('una nueva partida restaura los recursos y no comparte objetos con la anterior', () => {
   const old = activeGame(); damagePlayer(old, 99); old.enemies[0].hp = 0; old.pickups[0].active = false;
   const fresh = createGame();
