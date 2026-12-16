@@ -509,9 +509,9 @@ export function createGame(level = 0) {
   // Esto es `game`, todo lo que hay que recordar de una partida. status puede valer:
   // 'ready' (sin empezar), 'playing' (jugando), 'paused' (en pausa), 'won' (ganada) o 'lost' (perdida).
   // level empieza en 0 (el nivel 1).
-  const game = { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, result: '', events: [], enemyShots: [] };
-  // Al empezar se cuenta la historia del nivel (se ve en cuanto se pulsa Jugar).
-  announce(game, levelStory(game), 6);
+  const game = { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, story: '', storyTime: 0, result: '', events: [], enemyShots: [] };
+  // Al empezar se cuenta la historia del nivel (se ve arriba en cuanto se pulsa Jugar).
+  tell(game, levelStory(game), 7);
   return game;
 }
 
@@ -530,7 +530,9 @@ export function nextLevel(game) {
   Object.assign(game, { level, enemies, pickups, button, door, kills: 0 });
   Object.assign(game.player, { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, hasKey: false });
   game.enemyShots.length = 0;
-  announce(game, levelStory(game), 6);
+  // Los avisos del nivel anterior (por ejemplo, «Tienes la llave») ya no valen.
+  announce(game, '', 0);
+  tell(game, levelStory(game), 7);
 }
 
 // core.js no sabe nada de sonidos: solo apunta en una lista lo que ha pasado, y main.js pone el sonido.
@@ -543,6 +545,12 @@ function emit(game, name) {
 export function announce(game, message, duration = 2) {
   game.notice = message;
   game.noticeTime = duration;
+}
+
+// Cuenta un trozo de la historia: se ve arriba de la pantalla, en grande, aparte de los avisos.
+export function tell(game, message, duration = 6) {
+  game.story = message;
+  game.storyTime = duration;
 }
 
 // Empieza a recargar. Devuelve false si no se puede: no estás jugando, ya estás recargando,
@@ -638,7 +646,8 @@ function collect(game, dt) {
       emit(game, 'shield');
     } else if (item.type === 'key') {
       game.player.hasKey = true;
-      announce(game, `${LEVELS[game.level].keyStory} Ahora, ${objective(game)}.`, 4);
+      tell(game, LEVELS[game.level].keyStory, 5);
+      announce(game, `Tienes la llave. Ahora, ${objective(game)}.`, 4);
       emit(game, 'key');
     }
     // Ya está recogido: desaparece del nivel. Si es de los que vuelven (la munición de la cueva), vuelve al rato.
@@ -710,6 +719,7 @@ export function updateGame(game, input, dt) {
   game.elapsed += dt;
   game.fireCooldown = Math.max(0, game.fireCooldown - dt);
   game.noticeTime = Math.max(0, game.noticeTime - dt);
+  game.storyTime = Math.max(0, game.storyTime - dt);
   // 2) Si estás recargando y se acaba el tiempo, pasan balas de la reserva a la pistola.
   if (game.reload > 0) {
     game.reload = Math.max(0, game.reload - dt);
