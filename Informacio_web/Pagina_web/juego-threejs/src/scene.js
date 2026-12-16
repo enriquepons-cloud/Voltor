@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, center } from './core.js';
+import { MAP, TILE, SETTINGS, PROPS, PROP_TYPES, DOOR_WIDTH, center } from './core.js';
 
 const modelLoader = new GLTFLoader();
 // Modelos que ya se han pedido, para no descargar dos veces el mismo archivo.
@@ -105,6 +105,7 @@ const mutantSkin = (color) => {
   if (!mutantSkins.has(color)) mutantSkins.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15 }));
   return mutantSkins.get(color);
 };
+const isMutantSkin = (material) => [...mutantSkins.values()].includes(material);
 let mutantData;
 function loadMutant(height, color) {
   const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
@@ -203,7 +204,6 @@ function createEnemyTexture() {
 // Monta todo el escenario una sola vez, al abrir la página. Al final devuelve
 // las funciones que usa main.js: render() para dibujar, shoot() para disparar...
 export function createScene(canvas, game) {
-  const modelLoads = [];
   // ----- LO BÁSICO: renderer, escena, cámara y luces -----
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   // Usar la resolución real, también en las pantallas Retina del Mac.
@@ -244,240 +244,341 @@ export function createScene(canvas, game) {
     return mesh;
   }
 
-  // ----- SUELO, TECHO Y PAREDES: se recorre el MAP y por cada '#' se pone un bloque -----
-  const size = MAP.length * TILE;
-  const floor = box(scene, size, 0.2, size, size / 2, -0.1, size / 2, darkMaterial);
-  const ceiling = box(scene, size, 0.2, size, size / 2, 3.9, size / 2, darkMaterial);
-  const walls = [];
-  // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
-  for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
-  for (let row = 0; row < MAP.length; row++) {
-    for (let col = 0; col < MAP[row].length; col++) {
-      if (MAP[row][col] !== '#') continue;
-      const position = center(col, row);
-      const wall = box(scene, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
-      wall.matrixAutoUpdate = false;
-      wall.updateMatrix();
-      walls.push(wall);
-    }
-  }
-
-  // ----- ENEMIGOS -----
-  // Cada enemigo son tres cosas:
-  //   sprite     -> un dibujo plano, por si el modelo 3D no ha cargado todavía
-  //   modelGroup -> el modelo 3D, que es lo que ves
-  //   hitbox     -> una caja invisible, que es a lo que le dan tus balas
+  // ----- EL NIVEL: suelo, paredes, enemigos, objetos, botón, puerta y muebles -----
+  // Todo va dentro de un grupo. Al pasar de nivel o reiniciar, se quita el grupo y se monta otro.
   const texture = createEnemyTexture();
-  const enemies = game.enemies.map((enemy) => {
-    // El sprite sirve de respaldo mientras carga el modelo de Blender.
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, alphaTest: 0.1 }));
-    sprite.scale.set(1.65, 2.15, 1);
-    scene.add(sprite);
-    const modelGroup = new THREE.Group();
-    modelGroup.name = `enemigo:${enemy.id}`;
-    scene.add(modelGroup);
-    const hitbox = box(scene, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
-    hitbox.visible = false;
-    hitbox.userData.enemyId = enemy.id;
-    const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
-    // Cuando llega el modelo: se ajusta la caja invisible a su tamaño, se añade y se quita el dibujo plano.
-    const placeModel = (model) => {
-      // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
-      const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
-      hitbox.scale.set(Math.min(size.x, 1.1) / 0.85, size.y / 1.95, Math.min(size.z, 0.8) / 0.55);
-      visual.hitboxY = size.y / 2;
-      modelGroup.add(model);
-      sprite.visible = false;
-    };
-    const staticModel = () => loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
-      placeModel(model);
-      // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
-      return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
-    });
-    // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
-    // Todos usan el malo animado (rojo los perseguidores, azul los tiradores, que lanzan en vez de llevar pistola).
-    // Si no carga, se queda el modelo quieto de siempre (y los tiradores, con su pistola).
-    const load = loadMutant(1.95, enemy.type === 'shooter' ? 0x5a6bb0 : 0xb0584a).then(({ model, mixer, strideSpeed, actions, hand }) => {
-      placeModel(model);
-      visual.mixer = mixer;
-      visual.actions = actions;
-      visual.strideSpeed = strideSpeed;
-      if (enemy.type === 'shooter') visual.muzzle = hand;
-      return true;
-    }).catch(() => staticModel());
-    modelLoads.push(load.catch(() => false));
-    return visual;
-  });
-
-  // Pistola en la mano de un tirador (el mismo modelo que lleva el jugador). Se mueve y gira con el enemigo.
-  function addEnemyGun(visual) {
-    return loadModel('Pistola/Pistola.glb', 0.3).then((model) => {
-      const bounds = new THREE.Box3().setFromObject(model);
-      const gun = new THREE.Group();
-      gun.name = 'pistola-enemigo';
-      gun.add(model);
-      gun.rotation.y = -Math.PI / 2; // el cañón del modelo apunta a +X y el enemigo mira hacia +Z
-      gun.position.set(0.28, 1.15, 0.3);
-      // Punta del cañón: de aquí sale la estela de sus disparos.
-      const muzzle = new THREE.Object3D();
-      muzzle.position.set(bounds.max.x + 0.01, bounds.max.y - 0.04, (bounds.min.z + bounds.max.z) / 2);
-      gun.add(muzzle);
-      visual.modelGroup.add(gun);
-      visual.muzzle = muzzle;
-    }).catch(() => {});
-  }
-
-  // ----- OBJETOS PARA RECOGER -----
-  // De cada uno se monta primero una versión sencilla con cajas y cilindros (fallback)
-  // y se pide su modelo 3D. Cuando el modelo llega, se esconde la versión sencilla.
-  const pickups = game.pickups.map((item) => {
-    const group = new THREE.Group();
-    group.name = `suministro:${item.id}`;
-    const fallback = new THREE.Group();
-    group.add(fallback);
-    let modelPath;
-    let modelHeight;
-    let groundOffset;
-    let modelWidth = Infinity;
-    if (item.type === 'key') {
-      // Llave dorada provisional: anilla y paletón.
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 8, 16), brassMaterial);
-      ring.position.y = 0.16;
-      fallback.add(ring);
-      box(fallback, 0.04, 0.26, 0.04, 0, -0.06, 0, brassMaterial);
-      box(fallback, 0.08, 0.04, 0.04, 0.04, -0.15, 0, brassMaterial);
-      // El modelo viene tumbado: se limita su largo a 45 cm y se pone de pie al cargar.
-      modelPath = 'Clau/Clau.glb'; modelHeight = 10; modelWidth = 0.45; groundOffset = 0.75;
-    } else if (item.type === 'shield') {
-      // Borde azul oscuro e interior azul claro en las dos caras.
-      const shape = new THREE.Shape();
-      shape.moveTo(-0.3, 0.3);
-      shape.lineTo(0.3, 0.3);
-      shape.lineTo(0.26, -0.15);
-      shape.lineTo(0, -0.4);
-      shape.lineTo(-0.26, -0.15);
-      shape.closePath();
-      const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 1, steps: 1 });
-      fallback.add(new THREE.Mesh(geometry, shieldMaterial));
-      for (const z of [-0.03, 0.15]) {
-        const face = new THREE.Mesh(new THREE.ShapeGeometry(shape), shieldFaceMaterial);
-        face.scale.setScalar(0.8);
-        face.position.z = z;
-        fallback.add(face);
-        box(fallback, 0.065, 0.37, 0.018, 0, -0.005, z, shieldMarkMaterial);
-        box(fallback, 0.3, 0.065, 0.018, 0, 0.06, z, shieldMarkMaterial);
+  const exitMaterial = new THREE.MeshBasicMaterial({ color: 0xf3ecd2 });
+  const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
+  const woodMaterial = new THREE.MeshLambertMaterial({ color: 0x6b4a2b });
+  const steelMaterial = new THREE.MeshLambertMaterial({ color: 0x2e4a6b });
+  function buildLevel(game) {
+    const levelGroup = new THREE.Group();
+    levelGroup.name = `nivel:${game.level + 1}`;
+    const loads = [];
+    // ----- SUELO, TECHO Y PAREDES: se recorre el MAP y por cada '#' se pone un bloque -----
+    const sizeX = MAP[0].length * TILE;
+    const sizeZ = MAP.length * TILE;
+    const floor = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, -0.1, sizeZ / 2, darkMaterial);
+    const ceiling = box(levelGroup, sizeX, 0.2, sizeZ, sizeX / 2, 3.9, sizeZ / 2, darkMaterial);
+    const walls = [];
+    // Suelo, techo y paredes no se mueven: no hace falta recalcular sus matrices.
+    for (const fixed of [floor, ceiling]) { fixed.matrixAutoUpdate = false; fixed.updateMatrix(); }
+    for (let row = 0; row < MAP.length; row++) {
+      for (let col = 0; col < MAP[row].length; col++) {
+        if (MAP[row][col] !== '#') continue;
+        const position = center(col, row);
+        const wall = box(levelGroup, TILE, 3.8, TILE, position.x, 1.9, position.z, wallMaterial);
+        wall.matrixAutoUpdate = false;
+        wall.updateMatrix();
+        walls.push(wall);
       }
-      fallback.position.y = 0.5;
-      modelPath = 'Escut/Escut.glb'; modelHeight = 0.95; groundOffset = 0.05;
-    } else if (item.type === 'health') {
-      // Maletín verde con tapa, asa y una cruz blanca a cada lado.
-      box(fallback, 0.76, 0.45, 0.4, 0, 0, 0, healthMaterial);
-      box(fallback, 0.8, 0.08, 0.44, 0, 0.2, 0, healthLidMaterial);
-      box(fallback, 0.06, 0.14, 0.08, -0.14, 0.31, 0, healthMaterial);
-      box(fallback, 0.06, 0.14, 0.08, 0.14, 0.31, 0, healthMaterial);
-      box(fallback, 0.34, 0.06, 0.08, 0, 0.4, 0, healthLidMaterial);
-      for (const z of [-0.21, 0.21]) {
-        box(fallback, 0.3, 0.08, 0.025, 0, -0.02, z, whiteMaterial);
-        box(fallback, 0.08, 0.28, 0.025, 0, -0.02, z, whiteMaterial);
-      }
-      fallback.position.y = 0.3;
-      modelPath = 'Farmaciola/Farmaciola.glb'; modelHeight = 0.62; groundOffset = 0.02;
-    } else {
-      // Bala vertical: casquillo amarillo latón y punta marrón cobriza.
-      const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 16), brassMaterial);
-      casing.position.y = 0.27;
-      fallback.add(casing);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 16), brassMaterial);
-      base.position.y = 0.04;
-      fallback.add(base);
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.08, 16), brassMaterial);
-      neck.position.y = 0.52;
-      fallback.add(neck);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 16), copperMaterial);
-      tip.position.y = 0.67;
-      fallback.add(tip);
-      fallback.position.y = 0.015;
-      modelPath = 'CaixaBales/CaixaBala.glb'; modelHeight = 0.62; groundOffset = 0.02;
     }
-    group.position.set(item.x, groundOffset, item.z);
-    modelLoads.push(loadModel(modelPath, modelHeight, item.type, modelWidth).then((model) => {
-      fallback.visible = false;
-      if (item.type === 'key') {
-        // De pie y centrada, para que gire sobre sí misma flotando.
-        model.rotation.x = Math.PI / 2;
-        model.position.sub(new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()));
-      }
-      group.add(model);
-      return true;
-    }).catch(() => false));
-    scene.add(group);
-    return group;
-  });
 
-  const keyPickups = pickups.filter((group, index) => game.pickups[index].type === 'key');
-
-  // ----- BOTÓN DE SALIDA -----
-  // Botón de salida: suelto y pulsado son dos modelos del equipo; se ve uno u otro.
-  const button = new THREE.Group();
-  button.name = 'boton-salida';
-  const buttonUp = new THREE.Group();
-  const buttonDown = new THREE.Group();
-  buttonDown.visible = false;
-  button.add(buttonUp, buttonDown);
-  if (game.button) {
-    button.position.set(game.button.x, 0, game.button.z);
-    // Figuras provisionales: base gris y pulsador rojo (más bajo cuando está pulsado).
-    const buttonBaseMaterial = new THREE.MeshLambertMaterial({ color: 0x5c6167 });
-    const buttonTopMaterial = new THREE.MeshLambertMaterial({ color: 0xc23b30 });
-    for (const [holder, top] of [[buttonUp, 0.16], [buttonDown, 0.06]]) {
-      const fallback = new THREE.Group();
-      box(fallback, 0.8, 0.12, 0.8, 0, 0.06, 0, buttonBaseMaterial);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, top, 20), buttonTopMaterial);
-      cap.position.y = 0.12 + top / 2;
-      fallback.add(cap);
-      holder.add(fallback);
-    }
-    // Los dos modelos miden lo mismo de ancho: se escalan por el ancho para que encajen igual.
-    for (const [holder, path] of [[buttonUp, 'Boto/boto.glb'], [buttonDown, 'Boto/boto_presionat.glb']]) {
-      modelLoads.push(loadModel(path, 10, null, 0.8).then((model) => {
-        holder.clear();
-        holder.add(model);
+    // ----- ENEMIGOS -----
+    // Cada enemigo son tres cosas:
+    //   sprite     -> un dibujo plano, por si el modelo 3D no ha cargado todavía
+    //   modelGroup -> el modelo 3D, que es lo que ves
+    //   hitbox     -> una caja invisible, que es a lo que le dan tus balas
+    const enemies = game.enemies.map((enemy) => {
+      // El sprite sirve de respaldo mientras carga el modelo de Blender.
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, alphaTest: 0.1 }));
+      sprite.scale.set(1.65, 2.15, 1);
+      levelGroup.add(sprite);
+      const modelGroup = new THREE.Group();
+      modelGroup.name = `enemigo:${enemy.id}`;
+      levelGroup.add(modelGroup);
+      const hitbox = box(levelGroup, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
+      hitbox.visible = false;
+      hitbox.userData.enemyId = enemy.id;
+      const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+      // Cuando llega el modelo: se ajusta la caja invisible a su tamaño, se añade y se quita el dibujo plano.
+      const placeModel = (model) => {
+        // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
+        const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
+        hitbox.scale.set(Math.min(size.x, 1.1) / 0.85, size.y / 1.95, Math.min(size.z, 0.8) / 0.55);
+        visual.hitboxY = size.y / 2;
+        modelGroup.add(model);
+        sprite.visible = false;
+      };
+      const staticModel = () => loadModel('Malvats/malvat.glb', 1.95, enemy.type === 'shooter' ? 'shooter' : 'enemy').then((model) => {
+        placeModel(model);
+        // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
+        return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
+      });
+      // Los perseguidores usan el malo animado; si no carga, se queda el modelo quieto de siempre.
+      // Todos usan el malo animado (rojo los perseguidores, azul los tiradores, que lanzan en vez de llevar pistola).
+      // Si no carga, se queda el modelo quieto de siempre (y los tiradores, con su pistola).
+      const load = loadMutant(1.95, enemy.type === 'shooter' ? 0x5a6bb0 : 0xb0584a).then(({ model, mixer, strideSpeed, actions, hand }) => {
+        placeModel(model);
+        visual.mixer = mixer;
+        visual.actions = actions;
+        visual.strideSpeed = strideSpeed;
+        if (enemy.type === 'shooter') visual.muzzle = hand;
         return true;
-      }).catch(() => false));
-    }
-    scene.add(button);
-  }
+      }).catch(() => staticModel());
+      loads.push(load.catch(() => false));
+      return visual;
+    });
 
-  // ----- MUEBLES -----
-  // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
-  // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
-  const propColliders = [];
-  for (const prop of PROPS) {
-    const info = PROP_TYPES[prop.type];
-    const group = new THREE.Group();
-    group.name = `mueble:${prop.type}:${prop.col},${prop.row}`;
-    group.position.set(prop.x, 0, prop.z);
-    group.rotation.y = prop.turn * Math.PI / 2 + PROP_MODELS[prop.type].yaw;
-    scene.add(group);
-    let placeholder = null;
-    if (info.solid) {
-      placeholder = box(scene, prop.halfX * 2, info.height, prop.halfZ * 2, prop.x, info.height / 2, prop.z, darkMaterial);
-      propColliders.push(placeholder);
+    // Pistola en la mano de un tirador (el mismo modelo que lleva el jugador). Se mueve y gira con el enemigo.
+    function addEnemyGun(visual) {
+      return loadModel('Pistola/Pistola.glb', 0.3).then((model) => {
+        const bounds = new THREE.Box3().setFromObject(model);
+        const gun = new THREE.Group();
+        gun.name = 'pistola-enemigo';
+        gun.add(model);
+        gun.rotation.y = -Math.PI / 2; // el cañón del modelo apunta a +X y el enemigo mira hacia +Z
+        gun.position.set(0.28, 1.15, 0.3);
+        // Punta del cañón: de aquí sale la estela de sus disparos.
+        const muzzle = new THREE.Object3D();
+        muzzle.position.set(bounds.max.x + 0.01, bounds.max.y - 0.04, (bounds.min.z + bounds.max.z) / 2);
+        gun.add(muzzle);
+        visual.modelGroup.add(gun);
+        visual.muzzle = muzzle;
+      }).catch(() => {});
     }
-    modelLoads.push(loadModel(PROP_MODELS[prop.type].path, info.height).then((model) => {
-      group.add(model);
-      if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
-      return true;
-    }).catch(() => false));
-    // Objeto pequeño sobre la mesa (un libro, la maqueta del piso...). Si falla, la mesa se queda sola.
-    if (prop.display) {
-      const { model: path, height, width } = prop.display;
-      modelLoads.push(loadModel(path, height, undefined, width).then((model) => {
-        model.position.y += info.height * info.top;
+
+    // ----- OBJETOS PARA RECOGER -----
+    // De cada uno se monta primero una versión sencilla con cajas y cilindros (fallback)
+    // y se pide su modelo 3D. Cuando el modelo llega, se esconde la versión sencilla.
+    const pickups = game.pickups.map((item) => {
+      const group = new THREE.Group();
+      group.name = `suministro:${item.id}`;
+      const fallback = new THREE.Group();
+      group.add(fallback);
+      let modelPath;
+      let modelHeight;
+      let groundOffset;
+      let modelWidth = Infinity;
+      if (item.type === 'key') {
+        // Llave dorada provisional: anilla y paletón.
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 8, 16), brassMaterial);
+        ring.position.y = 0.16;
+        fallback.add(ring);
+        box(fallback, 0.04, 0.26, 0.04, 0, -0.06, 0, brassMaterial);
+        box(fallback, 0.08, 0.04, 0.04, 0.04, -0.15, 0, brassMaterial);
+        // El modelo viene tumbado: se limita su largo a 45 cm y se pone de pie al cargar.
+        modelPath = 'Clau/Clau.glb'; modelHeight = 10; modelWidth = 0.45; groundOffset = 0.75;
+      } else if (item.type === 'shield') {
+        // Borde azul oscuro e interior azul claro en las dos caras.
+        const shape = new THREE.Shape();
+        shape.moveTo(-0.3, 0.3);
+        shape.lineTo(0.3, 0.3);
+        shape.lineTo(0.26, -0.15);
+        shape.lineTo(0, -0.4);
+        shape.lineTo(-0.26, -0.15);
+        shape.closePath();
+        const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 1, steps: 1 });
+        fallback.add(new THREE.Mesh(geometry, shieldMaterial));
+        for (const z of [-0.03, 0.15]) {
+          const face = new THREE.Mesh(new THREE.ShapeGeometry(shape), shieldFaceMaterial);
+          face.scale.setScalar(0.8);
+          face.position.z = z;
+          fallback.add(face);
+          box(fallback, 0.065, 0.37, 0.018, 0, -0.005, z, shieldMarkMaterial);
+          box(fallback, 0.3, 0.065, 0.018, 0, 0.06, z, shieldMarkMaterial);
+        }
+        fallback.position.y = 0.5;
+        modelPath = 'Escut/Escut.glb'; modelHeight = 0.95; groundOffset = 0.05;
+      } else if (item.type === 'health') {
+        // Maletín verde con tapa, asa y una cruz blanca a cada lado.
+        box(fallback, 0.76, 0.45, 0.4, 0, 0, 0, healthMaterial);
+        box(fallback, 0.8, 0.08, 0.44, 0, 0.2, 0, healthLidMaterial);
+        box(fallback, 0.06, 0.14, 0.08, -0.14, 0.31, 0, healthMaterial);
+        box(fallback, 0.06, 0.14, 0.08, 0.14, 0.31, 0, healthMaterial);
+        box(fallback, 0.34, 0.06, 0.08, 0, 0.4, 0, healthLidMaterial);
+        for (const z of [-0.21, 0.21]) {
+          box(fallback, 0.3, 0.08, 0.025, 0, -0.02, z, whiteMaterial);
+          box(fallback, 0.08, 0.28, 0.025, 0, -0.02, z, whiteMaterial);
+        }
+        fallback.position.y = 0.3;
+        modelPath = 'Farmaciola/Farmaciola.glb'; modelHeight = 0.62; groundOffset = 0.02;
+      } else {
+        // Bala vertical: casquillo amarillo latón y punta marrón cobriza.
+        const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 16), brassMaterial);
+        casing.position.y = 0.27;
+        fallback.add(casing);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 16), brassMaterial);
+        base.position.y = 0.04;
+        fallback.add(base);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.08, 16), brassMaterial);
+        neck.position.y = 0.52;
+        fallback.add(neck);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 16), copperMaterial);
+        tip.position.y = 0.67;
+        fallback.add(tip);
+        fallback.position.y = 0.015;
+        modelPath = 'CaixaBales/CaixaBala.glb'; modelHeight = 0.62; groundOffset = 0.02;
+      }
+      group.position.set(item.x, groundOffset, item.z);
+      loads.push(loadModel(modelPath, modelHeight, item.type, modelWidth).then((model) => {
+        fallback.visible = false;
+        if (item.type === 'key') {
+          // De pie y centrada, para que gire sobre sí misma flotando.
+          model.rotation.x = Math.PI / 2;
+          model.position.sub(new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()));
+        }
         group.add(model);
         return true;
       }).catch(() => false));
+      levelGroup.add(group);
+      return group;
+    });
+
+    const keyPickups = pickups.filter((group, index) => game.pickups[index].type === 'key');
+
+    // ----- BOTÓN DE SALIDA -----
+    // Botón de salida: suelto y pulsado son dos modelos del equipo; se ve uno u otro.
+    const button = new THREE.Group();
+    button.name = 'boton-salida';
+    const buttonUp = new THREE.Group();
+    const buttonDown = new THREE.Group();
+    buttonDown.visible = false;
+    button.add(buttonUp, buttonDown);
+    if (game.button) {
+      button.position.set(game.button.x, 0, game.button.z);
+      // Figuras provisionales: base gris y pulsador rojo (más bajo cuando está pulsado).
+      const buttonBaseMaterial = new THREE.MeshLambertMaterial({ color: 0x5c6167 });
+      const buttonTopMaterial = new THREE.MeshLambertMaterial({ color: 0xc23b30 });
+      for (const [holder, top] of [[buttonUp, 0.16], [buttonDown, 0.06]]) {
+        const fallback = new THREE.Group();
+        box(fallback, 0.8, 0.12, 0.8, 0, 0.06, 0, buttonBaseMaterial);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, top, 20), buttonTopMaterial);
+        cap.position.y = 0.12 + top / 2;
+        fallback.add(cap);
+        holder.add(fallback);
+      }
+      // Los dos modelos miden lo mismo de ancho: se escalan por el ancho para que encajen igual.
+      for (const [holder, path] of [[buttonUp, 'Boto/boto.glb'], [buttonDown, 'Boto/boto_presionat.glb']]) {
+        loads.push(loadModel(path, 10, null, 0.8).then((model) => {
+          holder.clear();
+          holder.add(model);
+          return true;
+        }).catch(() => false));
+      }
+      levelGroup.add(button);
     }
+
+    // ----- PUERTA -----
+    // La casilla de la puerta es un muro con un hueco: al fondo del hueco hay luz y delante, la puerta de madera
+    // de Eric (Porta Fusta), cuya hoja gira hacia dentro al abrirse. La del último nivel se pinta azul, con
+    // marco dorado y cerradura. Mientras carga el modelo (o si falla) se ve una puerta hecha con cajas.
+    // El grupo se coloca en la cara del muro que da a la sala: su eje +z apunta hacia la sala.
+    let doorPivot = null;
+    if (game.door) {
+      const { x, z, nx, nz } = game.door;
+      const locked = !game.button; // la del último nivel se abre con la llave
+      const doorGroup = new THREE.Group();
+      doorGroup.name = 'puerta';
+      doorGroup.position.set(x + nx * TILE / 2, 0, z + nz * TILE / 2);
+      doorGroup.rotation.y = Math.atan2(nx, nz);
+      levelGroup.add(doorGroup);
+      // Medidas del hueco, las de la hoja del modelo una vez escalado a 2,6 m de alto (con su marco).
+      const width = DOOR_WIDTH;
+      const height = 2.52;
+      const side = (TILE - width) / 2;
+      for (const sign of [-1, 1]) walls.push(box(doorGroup, side, 3.8, TILE, sign * (width + side) / 2, 1.9, -TILE / 2, wallMaterial));
+      walls.push(box(doorGroup, width, 3.8 - height, TILE, 0, (3.8 + height) / 2, -TILE / 2, wallMaterial));
+      box(doorGroup, width, height, 0.1, 0, height / 2, -TILE + 0.05, exitMaterial);
+      // Figura provisional: marco y hoja de cajas.
+      const fallback = [];
+      const trim = locked ? brassMaterial : frameMaterial;
+      for (const sign of [-1, 1]) fallback.push(box(doorGroup, 0.12, height, 0.1, sign * (width / 2 + 0.06), height / 2, 0.05, trim));
+      fallback.push(box(doorGroup, width + 0.24, 0.12, 0.1, 0, height + 0.06, 0.05, trim));
+      // La hoja gira sobre la bisagra de la izquierda.
+      doorPivot = new THREE.Group();
+      doorPivot.position.set(-width / 2, 0, 0);
+      doorGroup.add(doorPivot);
+      // La hoja de cajas se queda (invisible si carga el modelo) porque es la que para los disparos.
+      const leaf = box(doorPivot, width - 0.02, height - 0.02, 0.06, width / 2, height / 2, 0, locked ? steelMaterial : woodMaterial);
+      walls.push(leaf);
+      fallback.push(leaf, box(doorPivot, 0.06, 0.2, 0.06, width - 0.15, 1.05, 0.06, brassMaterial)); // pomo
+      if (locked) {
+        // Cerradura: una placa dorada con el ojo de la llave, encima de la manilla.
+        box(doorPivot, 0.14, 0.26, 0.03, width - 0.16, 1.35, 0.05, brassMaterial);
+        box(doorPivot, 0.04, 0.1, 0.035, width - 0.16, 1.35, 0.055, darkMaterial);
+      }
+      // El modelo trae cuatro piezas: hoja, panel, marco y manilla, con textura de madera.
+      // La del nivel 1 se queda tal cual; la del último nivel se tiñe de azul con el marco dorado.
+      const colors = locked ? { fusta_porta: 0x8fb4e0, fusta_panell: 0x9fc2ea, fusta_marc: 0xf0c24a } : {};
+      loads.push(loadModel('Porta Fusta/porta_fuesta.glb', 2.6).then((model) => {
+        // Cada copia necesita sus propios materiales: el modelo guardado los comparte entre copias.
+        model.traverse((part) => {
+          if (!part.isMesh) return;
+          part.material = part.material.clone();
+          if (colors[part.material.name]) part.material.color.set(colors[part.material.name]);
+        });
+        // El marco se queda quieto en el muro; la hoja, el panel y la manilla van en la bisagra.
+        const frame = model.clone(true);
+        frame.traverse((part) => { if (part.isMesh) part.visible = part.material.name === 'fusta_marc'; });
+        model.traverse((part) => { if (part.isMesh) part.visible = part.material.name !== 'fusta_marc'; });
+        model.position.sub(doorPivot.position);
+        doorGroup.add(frame);
+        doorPivot.add(model);
+        fallback.forEach((part) => { part.visible = false; });
+        return true;
+      }).catch(() => false));
+    }
+
+    // ----- MUEBLES -----
+    // Muebles: el modelo del equipo, más una caja del tamaño del mueble que sirve de figura provisional
+    // y de superficie de impacto (los disparos usan la caja y no los miles de triángulos del modelo).
+    const propColliders = [];
+    for (const prop of PROPS) {
+      const info = PROP_TYPES[prop.type];
+      const group = new THREE.Group();
+      group.name = `mueble:${prop.type}:${prop.col},${prop.row}`;
+      group.position.set(prop.x, 0, prop.z);
+      group.rotation.y = prop.turn * Math.PI / 2 + PROP_MODELS[prop.type].yaw;
+      levelGroup.add(group);
+      let placeholder = null;
+      if (info.solid) {
+        placeholder = box(levelGroup, prop.halfX * 2, info.height, prop.halfZ * 2, prop.x, info.height / 2, prop.z, darkMaterial);
+        propColliders.push(placeholder);
+      }
+      loads.push(loadModel(PROP_MODELS[prop.type].path, info.height).then((model) => {
+        group.add(model);
+        if (placeholder) placeholder.visible = false; // sigue existiendo para los disparos
+        return true;
+      }).catch(() => false));
+      // Objeto pequeño sobre la mesa (un libro, la maqueta del piso...). Si falla, la mesa se queda sola.
+      if (prop.display) {
+        const { model: path, height, width } = prop.display;
+        loads.push(loadModel(path, height, undefined, width).then((model) => {
+          model.position.y += info.height * info.top;
+          group.add(model);
+          return true;
+        }).catch(() => false));
+      }
+    }
+
+    scene.add(levelGroup);
+    return { group: levelGroup, game, levelIndex: game.level, walls, floor, ceiling, enemies, pickups, keyPickups, buttonUp, buttonDown, propColliders, doorPivot, loads };
+  }
+  let level = buildLevel(game);
+  const firstLoads = level.loads;
+  // Si la partida es otra (reinicio) o ha cambiado de nivel, se vuelve a montar el escenario.
+  // Lo que comparten todos los niveles (cajas, colores y piel de los enemigos) no se borra al cambiar.
+  const sharedMaterials = new Set([wallMaterial, darkMaterial, whiteMaterial, shieldMaterial, shieldFaceMaterial, shieldMarkMaterial, healthMaterial, healthLidMaterial, brassMaterial, copperMaterial, exitMaterial, frameMaterial, woodMaterial, steelMaterial]);
+  // Three.js no libera la memoria de la tarjeta gráfica al quitar algo de la escena: hay que hacerlo a mano.
+  // (Si una geometría o un material de un modelo guardado se vuelve a usar, Three.js lo sube otra vez sin problema.)
+  function disposeLevel(old) {
+    old.enemies.forEach((visual) => { visual.mixer?.stopAllAction(); visual.mixer?.uncacheRoot(visual.mixer.getRoot()); });
+    old.group.traverse((part) => {
+      if (part.isSkinnedMesh) part.skeleton.dispose();
+      if (part.geometry && !shared(part.geometry)) part.geometry.dispose();
+      for (const material of [].concat(part.material || [])) {
+        if (!sharedMaterials.has(material) && !isMutantSkin(material)) material.dispose();
+      }
+    });
+  }
+  const shared = (geometry) => [...boxGeometries.values()].includes(geometry);
+  function ensureLevel(state) {
+    if (level.game === state && level.levelIndex === state.level) return;
+    scene.remove(level.group);
+    disposeLevel(level);
+    clearShots();
+    level = buildLevel(state);
   }
 
   // Cuerpo provisional con un torso y dos piernas.
@@ -594,7 +695,7 @@ export function createScene(canvas, game) {
     const enemy = state.enemies[id];
     if (!enemy) return;
     const start = new THREE.Vector3(enemy.x, 1.35, enemy.z);
-    const { muzzle, modelGroup } = enemies[id];
+    const { muzzle, modelGroup } = level.enemies[id];
     if (muzzle) {
       modelGroup.updateWorldMatrix(true, true);
       muzzle.getWorldPosition(start); // la estela sale de la pistola
@@ -622,6 +723,8 @@ export function createScene(canvas, game) {
   // Copia la partida a la escena 3D: la cámara donde estás tú, cada enemigo donde dice core.js
   // y los objetos ya recogidos, escondidos.
   function sync(state) {
+    ensureLevel(state);
+    const { enemies, pickups, buttonUp, buttonDown } = level;
     camera.position.set(state.player.x, SETTINGS.eyeHeight, state.player.z);
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
     body.position.set(state.player.x, 0, state.player.z);
@@ -651,13 +754,14 @@ export function createScene(canvas, game) {
   // ----- LO QUE main.js PUEDE USAR DESDE FUERA -----
   return {
     renderer, shotEffects, scene, weapon, weaponReady,
-    modelsReady: Promise.all(modelLoads),
+    modelsReady: Promise.all(firstLoads),
     reset: clearShots,
     enemyShot: showEnemyShot,
     // Se llama al hacer clic. Lanza un rayo desde el centro de la pantalla (la mira) y devuelve
     // el número del enemigo alcanzado, o null si le has dado a otra cosa.
     shoot(state) {
       sync(state);
+      const { enemies, walls, floor, ceiling, propColliders } = level;
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const targets = enemies.filter((enemy, index) => state.enemies[index].hp > 0).map((enemy) => enemy.hitbox);
       // El [0] es lo primero que toca el rayo: si hay una pared entre tú y el enemigo, gana la pared.
@@ -669,6 +773,7 @@ export function createScene(canvas, game) {
     // Se llama en cada fotograma: coloca todo, avanza las animaciones y dibuja la imagen.
     render(state, dt = 0) {
       sync(state);
+      const { enemies, keyPickups, doorPivot } = level;
       // Los disparos se ven solo unas décimas de segundo. La lista se recorre al revés
       // porque se van borrando elementos mientras se recorre.
       for (let i = shots.length - 1; i >= 0; i--) {
@@ -705,6 +810,11 @@ export function createScene(canvas, game) {
           if (next === 'run') visual.actions.run.timeScale = Math.min(speed / visual.strideSpeed, 2);
           visual.mixer.update(dt);
         });
+      }
+      // La hoja de la puerta gira poco a poco hasta quedar abierta (hacia dentro del hueco).
+      if (doorPivot) {
+        const target = state.door.open ? Math.PI / 2 * 0.92 : 0;
+        doorPivot.rotation.y += (target - doorPivot.rotation.y) * Math.min(1, dt * 3);
       }
       // La llave gira despacio para llamar la atención.
       for (const key of keyPickups) key.rotation.y += dt * 1.6;
