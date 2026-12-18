@@ -6,7 +6,7 @@ La barra inferior tiene paneles de estilo clásico con munición, reserva, vida,
 
 ## Ejecutarlo en Mac
 
-Necesitas Node.js 20 o superior y Chrome de escritorio.
+Necesitas Node.js 20 o superior y Firefox o Chrome de escritorio. Nosotros lo probamos en Firefox.
 
 Desde esta carpeta:
 
@@ -77,7 +77,7 @@ Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el e
 
 Los enemigos son el malvado animado de Mixamo en formato FBX (`FBXLoader` de Three.js): rojos los perseguidores y azules los tiradores. El archivo del idle (`AnimacionsMalvat/Malvat IDLE`) trae la malla, la piel y el esqueleto; las demás animaciones (`AnimacionsMalvat/AnimacionsMalvat`) solo traen movimiento y se aplican sobre ese esqueleto: reposo, correr, zarpazo al estar pegado al jugador, lanzamiento (`Goalie Throw`, el ataque a distancia de los tiradores, que suelta justo cuando disparan) y morir. Si no cargan, se usa el modelo quieto (los tiradores, con pistola).
 
-Los tiradores llevan en la mano derecha el maletín de Enrique (`MaletinArrojadizo/Maletin.glb`) y te lo tiran. Vuela en curva hasta ti y dando vueltas; si falla, pasa por tu lado. El daño cuenta en el momento del lanzamiento, como con las balas: el vuelo es solo lo que se ve. Al rato vuelven a tener otro maletín en la mano. Si el maletín no carga, disparan la estela roja de antes.
+Los tiradores llevan en la mano derecha el maletín de Enrique (`MaletinArrojadizo/Maletin.glb`), colgando del asa, y te lo tiran. El maletín vuela a 12 m/s hacia donde estabas cuando lo lanzaron, así que si te apartas a tiempo no te da. A 6 m tarda medio segundo en llegar. El dado sigue decidiendo si el lanzamiento sale bien (67 % si estás quieto, menos si andas o corres); uno malo sale torcido y pasa de largo. Se para al chocar con una pared o un mueble. Lo lleva `core.js` (`game.briefcases`) y `scene.js` solo lo dibuja con una curva y dando vueltas. Al rato el tirador vuelve a tener otro maletín en la mano. Si el modelo no carga, vuela una caja marrón del mismo tamaño.
 
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
@@ -106,14 +106,15 @@ El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librería
 
 ## Muebles
 
-El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`, las versiones pintadas de Enrique: `SofaColoreado.glb` marrón y `sillonColoreado.glb` negro), mesas con sillas (`Taula`) y los dos libros (`Llibre`). En los sectores, su lista está en `BLOCK_PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. En los escenarios de Eric, cada nivel de `LEVELS` lleva sus muebles en `props`. Los armarios y sofás se pegan a la pared de su casilla.
+El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`, las versiones pintadas de Enrique: el sofá marrón y el sillón), mesas con sillas (`Taula`) y los dos libros (`Llibre`). En los sectores, su lista está en `BLOCK_PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. En los escenarios de Eric, cada nivel de `LEVELS` lleva sus muebles en `props`. Los armarios y sofás se pegan a la pared de su casilla.
 
 - Armarios, sofás, sillones y mesas son sólidos: el jugador y los enemigos los rodean, y los enemigos no los atraviesan al perseguirte. Tapan la vista, así que un enemigo detrás de un mueble no ataca.
 - Los disparos chocan con una caja del tamaño del mueble, no con sus miles de triángulos. A la altura de los ojos (1,6 m) pasan por encima de los muebles bajos, pero si apuntas hacia abajo detrás de ellos se frenan.
 - Los libros son decoración baja: no bloquean ni el paso ni los disparos.
 - Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
 - Las dos mesas llevan un objeto encima (`display` en `PLACEMENTS`): un libro y la maqueta del piso (`Pis`). Son solo decoración: no bloquean el paso ni los disparos.
-- `SofaColoreado.glb` pesa 14,5 MB y tiene más de 200.000 triángulos, igual que `Sofa.glb`. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender. Los dos archivos sin pintar (`Sofa.glb` y `sillon.glb`) se quedan en la carpeta pero el juego ya no los usa.
+- El juego carga `SofaSimplificat.glb`: es `SofaColoreado.glb` de Enrique simplificado en Blender (modificador Decimate al 20 %). Pasa de 14,5 MB y 211.000 triángulos a 1,8 MB y 42.000, y se ve casi igual. El original se queda en la carpeta, igual que los dos sin pintar (`Sofa.glb` y `sillon.glb`).
+- El sillón (`sillonColoreado.glb`) es negro y se perdía contra el suelo oscuro, así que el juego pinta el asiento de marrón muy oscuro. La pata sigue negra.
 
 ## Pruebas
 
@@ -121,4 +122,4 @@ El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillo
 npm test
 ```
 
-Solo hacen falta Node.js y Three.js: no se usa ninguna otra librería. `npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`). Lo que depende del navegador (WebGL, ratón, sonido) se comprueba jugando a mano en Chrome.
+Solo hacen falta Node.js y Three.js: no se usa ninguna otra librería. `npm test` ejecuta las pruebas de lógica (`core.test.js`) y del servidor (`server.test.js`). Lo que depende del navegador (WebGL, ratón, sonido) se comprueba jugando a mano en Firefox.

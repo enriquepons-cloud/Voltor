@@ -185,10 +185,13 @@ export const SETTINGS = Object.freeze({
   enemyRadius: 0.32,
   // El casero: grande, lento, pega fuerte pero despacio, llega más lejos y aguanta doce impactos.
   bossHealth: 12, bossSpeed: 2.1, bossDamage: 20, bossReach: 1.9, bossAttackDelay: 1.3,
-  // Tiradores: no se mueven; disparan si ven al jugador, con un retraso al verlo.
+  // Tiradores: no se mueven; te lanzan un maletín si te ven, con un retraso al verte.
   // Puntería: 67 % con el jugador quieto; caminando acierta la mitad y corriendo, mucho menos.
   shooterRange: 16, shooterAim: 0.6, shooterDelay: 1.5, shooterDamage: 8,
   shooterAccuracy: 0.67, shooterVsWalking: 0.5, shooterVsSprinting: 0.35,
+  // El maletín vuela a 12 m/s hacia donde estabas al lanzarlo: si te apartas a tiempo, no te da.
+  // Te da si pasa a menos de `briefcaseRadius` de tu cuerpo. Se para al chocar con una pared o un mueble.
+  briefcaseSpeed: 12, briefcaseRadius: 0.25,
 });
 // Dado de la puntería de los tiradores. Está fuera de `game` para que el estado siga siendo copiable; las pruebas lo sustituyen.
 // `spot` sortea dónde aparecen los objetos de cada nivel (las pruebas también pueden sustituirlo).
@@ -509,7 +512,7 @@ export function createGame(level = 0) {
   // Esto es `game`, todo lo que hay que recordar de una partida. status puede valer:
   // 'ready' (sin empezar), 'playing' (jugando), 'paused' (en pausa), 'won' (ganada) o 'lost' (perdida).
   // level empieza en 0 (el nivel 1).
-  const game = { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, story: '', storyTime: 0, result: '', events: [], enemyShots: [] };
+  const game = { status: 'ready', level, player: { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, health: SETTINGS.maxHealth, shield: 0, ammo: SETTINGS.magazine, reserve: SETTINGS.reserve, hasKey: false }, enemies, pickups, button, door, kills: 0, elapsed: 0, reload: 0, fireCooldown: 0, notice: '', noticeTime: 0, story: '', storyTime: 0, result: '', events: [], enemyShots: [], briefcases: [], thrown: 0 };
   // Al empezar se cuenta la historia del nivel (se ve arriba en cuanto se pulsa Jugar).
   tell(game, levelStory(game), 7);
   return game;
@@ -530,6 +533,7 @@ export function nextLevel(game) {
   Object.assign(game, { level, enemies, pickups, button, door, kills: 0 });
   Object.assign(game.player, { ...spawn, yaw: LEVELS[level].yaw, pitch: 0, hasKey: false });
   game.enemyShots.length = 0;
+  game.briefcases.length = 0;
   // Los avisos del nivel anterior (por ejemplo, «Tienes la llave») ya no valen.
   announce(game, '', 0);
   tell(game, levelStory(game), 7);
@@ -686,9 +690,10 @@ function reachDoor(game) {
   nextLevel(game);
 }
 
-// Un tirador espera quieto. Si ve al jugador, apunta un momento y dispara cada `shooterDelay` segundos.
-// Acierta el 67 % de las veces si el jugador está quieto; moverse lo hace mucho más difícil.
-// Cada disparo se anota en `game.enemyShots` para dibujarlo.
+// Un tirador espera quieto. Si ve al jugador, apunta un momento y lanza un maletín cada `shooterDelay` segundos.
+// El dado decide si el lanzamiento va bien (67 % con el jugador quieto, mucho menos si se mueve).
+// Uno bueno va hacia donde está el jugador en ese momento; uno malo pasa de largo y no hace daño.
+// Cada lanzamiento se anota en `game.enemyShots` (para la animación y el sonido) y el maletín, en `game.briefcases`.
 function shooterTurn(game, enemy, dt, input) {
   const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
   if (distance > SETTINGS.shooterRange || !lineOfSight(enemy, game.player)) { enemy.aim = 0; return; }
@@ -702,7 +707,33 @@ function shooterTurn(game, enemy, dt, input) {
   // roll() da un número al azar entre 0 y 1. Si sale por debajo de la probabilidad, te da.
   const hit = dice.roll() < SETTINGS.shooterAccuracy * movement;
   game.enemyShots.push({ id: enemy.id, hit });
-  if (hit) damagePlayer(game, SETTINGS.shooterDamage);
+  // Uno malo sale torcido unos 12 grados, a un lado o al otro.
+  const angle = Math.atan2(game.player.x - enemy.x, game.player.z - enemy.z) + (hit ? 0 : (Math.random() < 0.5 ? -0.2 : 0.2));
+  game.briefcases.push({
+    id: game.thrown++, from: enemy.id, x: enemy.x, z: enemy.z, dx: Math.sin(angle), dz: Math.cos(angle),
+    // aimed: puede darte. distance: hasta dónde apuntaba (scene.js lo usa para dibujar la curva). travelled: lo que lleva.
+    aimed: hit, distance: distance, travelled: 0,
+  });
+}
+
+// Los maletines avanzan en línea recta, de 10 en 10 cm para no atravesar al jugador ni las paredes finas.
+// Desaparecen al darte, al chocar con algo o cuando ya han pasado de largo.
+function moveBriefcases(game, dt) {
+  game.briefcases = game.briefcases.filter((item) => {
+    const steps = Math.max(1, Math.ceil(SETTINGS.briefcaseSpeed * dt / 0.1));
+    for (let i = 0; i < steps; i++) {
+      const step = SETTINGS.briefcaseSpeed * dt / steps;
+      item.x += item.dx * step;
+      item.z += item.dz * step;
+      item.travelled += step;
+      if (item.aimed && Math.hypot(game.player.x - item.x, game.player.z - item.z) < SETTINGS.radius + SETTINGS.briefcaseRadius) {
+        damagePlayer(game, SETTINGS.shooterDamage);
+        return false;
+      }
+      if (!canOccupy(item.x, item.z, 0.05) || item.travelled > SETTINGS.shooterRange + 4) return false;
+    }
+    return true;
+  });
 }
 
 // ★ LA FUNCIÓN MÁS IMPORTANTE ★
@@ -740,7 +771,9 @@ export function updateGame(game, input, dt) {
   const { yaw } = game.player;
   // yaw es hacia dónde miras. El seno y el coseno convierten «hacia delante» en metros de x y de z.
   moveBody(game.player, (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * speed, (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) * speed);
-  // 4) ¿Has recogido algo? ¿Has pisado el botón? ¿Has llegado a la puerta?
+  // 4) ¿Te da algún maletín? ¿Has recogido algo? ¿Has pisado el botón? ¿Has llegado a la puerta?
+  moveBriefcases(game, dt);
+  if (game.status !== 'playing') return;
   collect(game, dt);
   pressButton(game);
   reachDoor(game);
