@@ -44,7 +44,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
   - Nivel 3, sector 8: la puerta del sur se abre con la llave de este nivel.
   - Nivel 4, la cueva del casero (escenario `SalaBoss` de Eric): el casero es grande, pega fuerte y aguanta doce impactos. Al derrotarlo, ganas. Aquí la munición vuelve a salir a los 10 segundos.
 - Empiezas con 100 de vida, 0 de escudo y un máximo de 15 balas: 5 en el cargador y 10 de reserva. Pulsa R para pasar balas de la reserva al cargador, sin crear munición adicional.
-- Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te disparan. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
+- Los enemigos son de dos tipos: unos te persiguen y otros se quedan quietos y te tiran maletines. No se amontonan entre sí y no puedes atravesarlos mientras estén vivos.
 - Las paredes impiden pasar y bloquean los disparos.
 - Los botiquines blancos con cruz verde curan 25 de vida, hasta un máximo de 100. Las cajas amarillas de munición rellenan el cargador (5) y la reserva (10), incluso durante una recarga. Los escudos azules suman 10 puntos, hasta un máximo de 50.
 - Cada disparo muestra brevemente una estela amarilla y un punto de impacto. Se detiene en la primera pared, suelo, techo o enemigo. El daño es instantáneo; la estela es un efecto visual.
@@ -77,6 +77,8 @@ Los enemigos y suministros cargan los modelos `.glb` creados en Blender por el e
 
 Los enemigos son el malvado animado de Mixamo en formato FBX (`FBXLoader` de Three.js): rojos los perseguidores y azules los tiradores. El archivo del idle (`AnimacionsMalvat/Malvat IDLE`) trae la malla, la piel y el esqueleto; las demás animaciones (`AnimacionsMalvat/AnimacionsMalvat`) solo traen movimiento y se aplican sobre ese esqueleto: reposo, correr, zarpazo al estar pegado al jugador, lanzamiento (`Goalie Throw`, el ataque a distancia de los tiradores, que suelta justo cuando disparan) y morir. Si no cargan, se usa el modelo quieto (los tiradores, con pistola).
 
+Los tiradores llevan en la mano derecha el maletín de Enrique (`MaletinArrojadizo/Maletin.glb`) y te lo tiran. Vuela en curva hasta ti y dando vueltas; si falla, pasa por tu lado. El daño cuenta en el momento del lanzamiento, como con las balas: el vuelo es solo lo que se ve. Al rato vuelven a tener otro maletín en la mano. Si el maletín no carga, disparan la estela roja de antes.
+
 El GLB del enemigo no incluye color, así que se tiñe de rojo apagado para que destaque sobre las paredes grises. Las formas originales de los GLB se conservan. Los materiales se adaptan a los colores de los suministros y a las luces del juego para que el escudo no quede negro. Cada archivo se carga una vez y se comparte entre sus copias; las cajas de las paredes comparten una sola geometría. La caja de impacto del enemigo se ajusta al tamaño del modelo, incluidos sus brazos y pies.
 
 Los disparos usan un Raycaster para detectar el primer obstáculo o enemigo; un cilindro fino y una esfera dibujan la estela y el impacto durante 0,14 segundos. Estos efectos se congelan en pausa y se limpian al reiniciar. Los niveles están en `LEVELS` de `src/core.js`. Los sectores 7 y 8 se representan con un array de cadenas: `#` pared, `P` jugador, `E` perseguidor, `T` tirador, `A` munición, `H` botiquín, `S` escudo, `K` llave, `B` botón y `D` puerta. Al pasar de nivel se quita el escenario y se monta el nuevo. La búsqueda de caminos permite que los enemigos rodeen las paredes.
@@ -104,14 +106,14 @@ El audio usa `AudioListener`, `AudioLoader` y `Audio` de Three.js, sin librería
 
 ## Muebles
 
-El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`), mesas con sillas (`Taula`) y los dos libros (`Llibre`). En los sectores, su lista está en `BLOCK_PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. En los escenarios de Eric, cada nivel de `LEVELS` lleva sus muebles en `props`. Los armarios y sofás se pegan a la pared de su casilla.
+El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillones (`Mobles`, las versiones pintadas de Enrique: `SofaColoreado.glb` marrón y `sillonColoreado.glb` negro), mesas con sillas (`Taula`) y los dos libros (`Llibre`). En los sectores, su lista está en `BLOCK_PLACEMENTS` de `src/core.js`, aparte del mapa: tipo, casilla y giro en cuartos de vuelta. En los escenarios de Eric, cada nivel de `LEVELS` lleva sus muebles en `props`. Los armarios y sofás se pegan a la pared de su casilla.
 
 - Armarios, sofás, sillones y mesas son sólidos: el jugador y los enemigos los rodean, y los enemigos no los atraviesan al perseguirte. Tapan la vista, así que un enemigo detrás de un mueble no ataca.
 - Los disparos chocan con una caja del tamaño del mueble, no con sus miles de triángulos. A la altura de los ojos (1,6 m) pasan por encima de los muebles bajos, pero si apuntas hacia abajo detrás de ellos se frenan.
 - Los libros son decoración baja: no bloquean ni el paso ni los disparos.
 - Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
 - Las dos mesas llevan un objeto encima (`display` en `PLACEMENTS`): un libro y la maqueta del piso (`Pis`). Son solo decoración: no bloquean el paso ni los disparos.
-- `Sofa.glb` pesa 14,5 MB y tiene más de 200.000 triángulos. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender.
+- `SofaColoreado.glb` pesa 14,5 MB y tiene más de 200.000 triángulos, igual que `Sofa.glb`. Funciona a 60 fotogramas, pero convendría simplificarlo en Blender. Los dos archivos sin pintar (`Sofa.glb` y `sillon.glb`) se quedan en la carpeta pero el juego ya no los usa.
 
 ## Pruebas
 
