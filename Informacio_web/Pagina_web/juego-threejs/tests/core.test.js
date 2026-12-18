@@ -434,25 +434,53 @@ test('un tirador no se mueve: ni persigue al jugador ni cede si el jugador lo em
   });
 });
 
-test('un tirador con visión apunta un momento y dispara cada 1,5 s para 8 de daño', () => {
+// A 6 m, el maletín tarda medio segundo en llegar (12 m/s).
+test('un tirador con visión apunta un momento y lanza un maletín cada 1,5 s para 8 de daño', () => {
   const { game, shooter } = shooterDuel(2);
   assert.ok(lineOfSight(shooter, game.player));
   withDice(0, () => { // acierta siempre
     tick(game, 0.5); // todavía apunta
-    assert.equal(game.player.health, 100);
     assert.equal(game.enemyShots.length, 0);
-    tick(game, 0.2);
-    assert.equal(game.player.health, 92);
+    tick(game, 0.2); // ya lo ha lanzado, pero aún vuela
     assert.deepEqual(game.enemyShots, [{ id: shooter.id, hit: true }]);
-    tick(game, 1.3); assert.equal(game.player.health, 92);
-    tick(game, 0.2); assert.equal(game.player.health, 84);
+    assert.equal(game.briefcases.length, 1);
+    assert.equal(game.player.health, 100);
+    tick(game, 0.5);
+    assert.equal(game.player.health, 92);
+    assert.equal(game.briefcases.length, 0);
+    tick(game, 1.2); assert.equal(game.player.health, 92);
+    tick(game, 0.4); assert.equal(game.player.health, 84);
   });
+});
+
+test('si te apartas cuando el maletín ya vuela, no te da', () => {
+  const { game } = shooterDuel(2);
+  withDice(0, () => {
+    tick(game, 0.7);
+    assert.equal(game.briefcases.length, 1);
+    game.player.z -= 1.5; // un paso largo hacia el pasillo del norte
+    tick(game, 0.6);
+  });
+  assert.equal(game.player.health, 100);
+});
+
+test('el maletín se para al chocar con una pared', () => {
+  const { game, shooter } = shooterDuel(2);
+  shooter.hp = 0; // que no lance más
+  // Un maletín que sale hacia el oeste: la pared de la columna 0 está a 1,5 m.
+  const item = { id: 0, from: shooter.id, x: shooter.x, z: shooter.z, dx: -1, dz: 0, aimed: true, distance: 6, travelled: 0 };
+  game.briefcases.push(item);
+  tick(game, 0.1);
+  assert.equal(game.briefcases.length, 1);
+  tick(game, 0.1);
+  assert.equal(game.briefcases.length, 0);
+  assert.ok(item.x > TILE - 0.1, 'no atraviesa la pared');
 });
 
 test('el escudo absorbe el disparo de un tirador antes que la vida', () => {
   const { game } = shooterDuel(2);
   game.player.shield = 5;
-  withDice(0, () => { tick(game, 0.8); });
+  withDice(0, () => { tick(game, 1.3); });
   assert.equal(game.player.shield, 0);
   assert.equal(game.player.health, 97);
 });
@@ -473,9 +501,9 @@ test('la puntería del tirador es del 67 % con el jugador quieto y baja si camin
   const sprinting = shooterDuel(2);
   // Tirada de 0,6: acierta quieto (0,67), falla caminando (0,335) y corriendo (0,2345).
   withDice(0.6, () => {
-    tick(still.game, 0.8);
-    tick(walking.game, 0.8, { left: true });
-    tick(sprinting.game, 0.8, { left: true, sprint: true });
+    tick(still.game, 1.3);
+    tick(walking.game, 1.3, { left: true });
+    tick(sprinting.game, 1.3, { left: true, sprint: true });
   });
   assert.equal(still.game.player.health, 92);
   assert.equal(walking.game.player.health, 100);
@@ -484,8 +512,8 @@ test('la puntería del tirador es del 67 % con el jugador quieto y baja si camin
   const walking2 = shooterDuel(2);
   const sprinting2 = shooterDuel(2);
   withDice(0.3, () => {
-    tick(walking2.game, 0.8, { left: true });
-    tick(sprinting2.game, 0.8, { left: true, sprint: true });
+    tick(walking2.game, 1.3, { left: true });
+    tick(sprinting2.game, 1.3, { left: true, sprint: true });
   });
   assert.equal(walking2.game.player.health, 92);
   assert.equal(sprinting2.game.player.health, 100);
@@ -494,12 +522,13 @@ test('la puntería del tirador es del 67 % con el jugador quieto y baja si camin
 test('la puntería no depende de la distancia: con el jugador quieto es del 67 % de cerca y de lejos', () => {
   const near = shooterDuel(2);
   const far = shooterDuel(5);
-  withDice(0.66, () => { tick(near.game, 0.8); tick(far.game, 0.8); });
+  // A 15 m el maletín tarda 1,25 s: se mira a los 2 s, antes del segundo lanzamiento.
+  withDice(0.66, () => { tick(near.game, 2); tick(far.game, 2); });
   assert.equal(near.game.player.health, 92);
   assert.equal(far.game.player.health, 92);
   const missNear = shooterDuel(2);
   const missFar = shooterDuel(5);
-  withDice(0.68, () => { tick(missNear.game, 0.8); tick(missFar.game, 0.8); });
+  withDice(0.68, () => { tick(missNear.game, 2); tick(missFar.game, 2); });
   assert.equal(missNear.game.player.health, 100);
   assert.equal(missFar.game.player.health, 100);
 });
@@ -554,7 +583,7 @@ test('un tirador pierde la puntería al perder de vista al jugador y vuelve a ap
 test('un jugador abatido por un tirador pierde la partida', () => {
   const { game } = shooterDuel(2);
   game.player.health = 8;
-  withDice(0, () => { tick(game, 1); });
+  withDice(0, () => { tick(game, 1.5); });
   assert.equal(game.player.health, 0);
   assert.equal(game.status, 'lost');
 });

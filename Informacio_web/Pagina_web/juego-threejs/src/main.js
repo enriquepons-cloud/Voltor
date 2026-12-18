@@ -223,7 +223,7 @@ function frame(now) {
   // 3) core.js mueve al jugador y a los enemigos y aplica las reglas.
   updateGame(game, input, dt);
   // 4) core.js ha dejado apuntado lo que ha pasado. splice(0) lee esa lista y la vacía.
-  // Disparos de los tiradores en este fotograma: estela roja y un sonido más suave.
+  // Maletines que acaban de lanzar los tiradores: scene.js los saca de su mano, y suena un golpe más suave.
   for (const shot of game.enemyShots.splice(0)) {
     view.enemyShot(game, shot);
     sound.play('shot', 0.5);
