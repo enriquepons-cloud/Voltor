@@ -236,8 +236,8 @@ function frame(now) {
   const walking = game.status === 'playing' && (input.forward || input.backward || input.left || input.right);
   sound.setSteps(walking, input.sprint);
   // 5) scene.js dibuja la imagen y aquí se actualizan los textos.
-  // Tras ganar, la escena sigue avanzando para que se vea caer al último enemigo.
-  view.render(game, game.status === 'playing' || game.status === 'won' ? dt : 0);
+  // Solo se congela en pausa: al terminar, scene.js deja acabar lo que está en el aire.
+  view.render(game, game.status === 'paused' ? 0 : dt);
   updateHUD();
   updateMenu();
   // 6) Le pedimos al navegador que vuelva a llamar a frame(). Esto es lo que lo convierte en un bucle.
