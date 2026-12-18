@@ -199,8 +199,8 @@ function loadMutant(height, color) {
 // Archivo de cada mueble. `yaw` gira el modelo para que su frente mire hacia +z, como espera el juego.
 const PROP_MODELS = {
   armario: { path: 'Armari/Armari.glb', yaw: 0 },
-  sofa: { path: 'Mobles/Sofa.glb', yaw: -Math.PI / 2 },
-  sillon: { path: 'Mobles/sillon.glb', yaw: -Math.PI / 2 },
+  sofa: { path: 'Mobles/SofaColoreado.glb', yaw: -Math.PI / 2 },
+  sillon: { path: 'Mobles/sillonColoreado.glb', yaw: -Math.PI / 2 },
   mesa: { path: 'Taula/taula.glb', yaw: 0 },
   libro: { path: 'Llibre/llibre.glb', yaw: 0 },
   libroFeminista: { path: 'Llibre/llibreFeminista.glb', yaw: 0 },
@@ -284,6 +284,8 @@ export function createScene(canvas, game) {
   const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
   const woodMaterial = new THREE.MeshLambertMaterial({ color: 0x6b4a2b });
   const steelMaterial = new THREE.MeshLambertMaterial({ color: 0x2e4a6b });
+  // Maletín de Enrique (46 cm de ancho): lo que lanzan los tiradores. Si no carga, lanzan la estela de siempre.
+  const briefcaseReady = loadModel('MaletinArrojadizo/Maletin.glb', 0.4).catch(() => null);
   function buildLevel(game) {
     const levelGroup = new THREE.Group();
     levelGroup.name = `nivel:${game.level + 1}`;
@@ -382,12 +384,32 @@ export function createScene(canvas, game) {
         visual.mixer = mixer;
         visual.actions = actions;
         visual.strideSpeed = strideSpeed;
-        if (enemy.type === 'shooter') visual.muzzle = hand;
+        if (enemy.type === 'shooter') {
+          visual.muzzle = hand;
+          holdBriefcase(visual, model, hand);
+        }
         return true;
       }).catch(() => staticModel());
       loads.push(load.catch(() => false));
       return visual;
     });
+
+    // El tirador animado lleva el maletín de Enrique en la mano derecha hasta que lo lanza.
+    // La mano es un hueso del modelo escalado: el maletín se encoge al revés para que mida lo mismo.
+    function holdBriefcase(visual, model, hand) {
+      if (!hand) return;
+      briefcaseReady.then((briefcase) => {
+        if (!briefcase) return;
+        model.updateMatrixWorld(true);
+        const scale = hand.getWorldScale(new THREE.Vector3()).x / model.getWorldScale(new THREE.Vector3()).x;
+        const held = briefcase.clone(true);
+        held.name = 'maletin-en-mano';
+        held.scale.multiplyScalar(1 / scale);
+        held.position.set(0, 0.12 / scale, 0);
+        hand.add(held);
+        visual.held = held;
+      });
+    }
 
     // Pistola en la mano de un tirador (el mismo modelo que lleva el jugador). Se mueve y gira con el enemigo.
     function addEnemyGun(visual) {
@@ -640,7 +662,7 @@ export function createScene(canvas, game) {
     return { group: levelGroup, game, levelIndex: game.level, walls, floor, ceiling, enemies, pickups, keyPickups, buttonUp, buttonDown, propColliders, doorPivot, loads };
   }
   let level = buildLevel(game);
-  const firstLoads = level.loads;
+  const firstLoads = [...level.loads, briefcaseReady];
   // Si la partida es otra (reinicio) o ha cambiado de nivel, se vuelve a montar el escenario.
   // Lo que comparten todos los niveles (cajas, colores y piel de los enemigos) no se borra al cambiar.
   const sharedMaterials = new Set([wallMaterial, darkMaterial, whiteMaterial, shieldMaterial, shieldFaceMaterial, shieldMarkMaterial, healthMaterial, healthLidMaterial, brassMaterial, copperMaterial, exitMaterial, frameMaterial, woodMaterial, steelMaterial, tunnelMaterial]);
@@ -741,6 +763,11 @@ export function createScene(canvas, game) {
   const enemyTracerMaterial = new THREE.MeshBasicMaterial({ color: 0xff5a3c });
   const enemyImpactMaterial = new THREE.MeshBasicMaterial({ color: 0xffb199 });
   const shots = [];
+  // Maletines en el aire: van de la mano del tirador hasta `end` en una curva, dando vueltas.
+  const thrown = [];
+  let briefcase = null;
+  briefcaseReady.then((model) => { briefcase = model; });
+  const throwSpeed = 30; // metros por segundo
 
   // Dibuja tu disparo: una línea amarilla desde la punta de la pistola hasta el punto `end`.
   function showShot(end) {
@@ -786,6 +813,27 @@ export function createScene(canvas, game) {
     }
     const toPlayer = new THREE.Vector3(camera.position.x - start.x, 0, camera.position.z - start.z).normalize();
     const end = camera.position.clone();
+    // El tirador animado lanza su maletín. Uno que acierta se para a un metro de la cara: más cerca taparía la pantalla.
+    const visual = level.enemies[id];
+    if (briefcase && visual.actions) {
+      if (hit) {
+        end.y -= 0.3;
+        end.addScaledVector(toPlayer, -1);
+      } else {
+        const side = new THREE.Vector3(-toPlayer.z, 0, toPlayer.x).multiplyScalar((Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.8));
+        end.add(side).addScaledVector(toPlayer, 3);
+        end.y -= 0.6;
+      }
+      const flying = briefcase.clone(true);
+      flying.name = 'maletin';
+      flying.position.copy(start);
+      shotEffects.add(flying);
+      const distance = start.distanceTo(end);
+      thrown.push({ flying, start, end, time: 0, duration: Math.max(0.12, distance / throwSpeed), arc: Math.min(0.6, distance * 0.05), hit });
+      if (visual.held) visual.held.visible = false;
+      visual.heldTimer = 0.8;
+      return;
+    }
     if (hit) {
       end.y -= 0.2;
       end.addScaledVector(toPlayer, -0.4); // se corta justo delante de la cámara
@@ -801,6 +849,7 @@ export function createScene(canvas, game) {
   function clearShots() {
     shotEffects.clear();
     shots.length = 0;
+    thrown.length = 0;
     recoil = 0;
   }
 
@@ -867,11 +916,35 @@ export function createScene(canvas, game) {
           shots.splice(i, 1);
         }
       }
+      // Los maletines avanzan por su curva. Al llegar desaparecen; si han acertado, dejan un destello.
+      for (let i = thrown.length - 1; i >= 0; i--) {
+        const item = thrown[i];
+        item.time += dt;
+        const t = Math.min(1, item.time / item.duration);
+        item.flying.position.lerpVectors(item.start, item.end, t);
+        item.flying.position.y += Math.sin(Math.PI * t) * item.arc;
+        item.flying.rotation.set(item.time * 9, item.time * 4, 0);
+        if (t < 1) continue;
+        shotEffects.remove(item.flying);
+        thrown.splice(i, 1);
+        if (item.hit) {
+          const impact = new THREE.Mesh(impactGeometry, enemyImpactMaterial);
+          impact.position.copy(item.end);
+          impact.scale.setScalar(3);
+          shotEffects.add(impact);
+          shots.push({ effect: impact, remaining: 0.12 });
+        }
+      }
       // El malo animado elige su animación. Perseguidor: morir, zarpazo si está pegado al jugador, correr o reposo.
       // Tirador: morir, lanzar (empieza justo antes de su disparo para soltar a tiempo) o reposo.
       if (dt > 0) {
         state.enemies.forEach((enemy, index) => {
           const visual = enemies[index];
+          // El maletín vuelve a la mano un rato después de lanzarlo. Al morir, el tirador ya no lo lleva.
+          if (visual.held) {
+            visual.heldTimer = Math.max(0, (visual.heldTimer || 0) - dt);
+            visual.held.visible = enemy.hp > 0 && visual.heldTimer === 0;
+          }
           const speed = Math.hypot(enemy.x - visual.lastX, enemy.z - visual.lastZ) / dt;
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
           if (!visual.actions) return;
