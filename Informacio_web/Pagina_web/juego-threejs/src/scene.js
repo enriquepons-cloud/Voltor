@@ -286,6 +286,12 @@ export function createScene(canvas, game) {
   const steelMaterial = new THREE.MeshLambertMaterial({ color: 0x2e4a6b });
   // Maletín de Enrique (46 cm de ancho): lo que lanzan los tiradores. Si no carga, lanzan la estela de siempre.
   const briefcaseReady = loadModel('MaletinArrojadizo/Maletin.glb', 0.4).catch(() => null);
+  // Sus piezas las comparten todos los maletines de todos los niveles: al cambiar de nivel no se borran.
+  const briefcaseParts = new Set();
+  briefcaseReady.then((model) => model?.traverse((part) => {
+    if (part.geometry) briefcaseParts.add(part.geometry);
+    for (const material of [].concat(part.material || [])) briefcaseParts.add(material);
+  }));
   function buildLevel(game) {
     const levelGroup = new THREE.Group();
     levelGroup.name = `nivel:${game.level + 1}`;
@@ -672,9 +678,9 @@ export function createScene(canvas, game) {
     old.enemies.forEach((visual) => { visual.mixer?.stopAllAction(); visual.mixer?.uncacheRoot(visual.mixer.getRoot()); });
     old.group.traverse((part) => {
       if (part.isSkinnedMesh) part.skeleton.dispose();
-      if (part.geometry && !shared(part.geometry)) part.geometry.dispose();
+      if (part.geometry && !shared(part.geometry) && !briefcaseParts.has(part.geometry)) part.geometry.dispose();
       for (const material of [].concat(part.material || [])) {
-        if (!sharedMaterials.has(material) && !isMutantSkin(material)) material.dispose();
+        if (!sharedMaterials.has(material) && !isMutantSkin(material) && !briefcaseParts.has(material)) material.dispose();
       }
     });
   }
@@ -904,8 +910,11 @@ export function createScene(canvas, game) {
       return hit?.object.userData.enemyId ?? null;
     },
     // Se llama en cada fotograma: coloca todo, avanza las animaciones y dibuja la imagen.
+    // dt solo vale 0 en pausa. Al perder, los disparos y los maletines que van por el aire terminan su vuelo,
+    // pero los enemigos se quedan quietos (live = 0); al ganar siguen, para que se vea caer al último.
     render(state, dt = 0) {
       sync(state);
+      const live = state.status === 'playing' || state.status === 'won' ? dt : 0;
       const { enemies, keyPickups, doorPivot } = level;
       // Los disparos se ven solo unas décimas de segundo. La lista se recorre al revés
       // porque se van borrando elementos mientras se recorre.
@@ -937,7 +946,7 @@ export function createScene(canvas, game) {
       }
       // El malo animado elige su animación. Perseguidor: morir, zarpazo si está pegado al jugador, correr o reposo.
       // Tirador: morir, lanzar (empieza justo antes de su disparo para soltar a tiempo) o reposo.
-      if (dt > 0) {
+      if (live > 0) {
         state.enemies.forEach((enemy, index) => {
           const visual = enemies[index];
           // El maletín vuelve a la mano un rato después de lanzarlo. Al morir, el tirador ya no lo lleva.
@@ -971,10 +980,10 @@ export function createScene(canvas, game) {
       // La hoja de la puerta gira poco a poco hasta quedar abierta (hacia dentro del hueco).
       if (doorPivot) {
         const target = state.door.open ? Math.PI / 2 * 0.92 : 0;
-        doorPivot.rotation.y += (target - doorPivot.rotation.y) * Math.min(1, dt * 3);
+        doorPivot.rotation.y += (target - doorPivot.rotation.y) * Math.min(1, live * 3);
       }
       // La llave gira despacio para llamar la atención.
-      for (const key of keyPickups) key.rotation.y += dt * 1.6;
+      for (const key of keyPickups) key.rotation.y += live * 1.6;
       // La pistola retrocede un poco al disparar y vuelve a su sitio.
       recoil = Math.max(0, recoil - dt * 8);
       weapon.position.z = weaponRestZ + recoil * 0.04;
