@@ -64,6 +64,15 @@
       <button id="restart-button" hidden>Reiniciar</button>
       <p id="input-hint">Haz clic en Jugar para capturar el ratón.</p>
     </div>
+    <!-- Pantallas finales (de Eric): al ganar o perder se ve su imagen en lugar del menú.
+         El botón transparente va encima del círculo dibujado («Signar» o «Tornar a provar»). -->
+    <div id="final" hidden>
+      <div class="final-marco">
+        <img id="final-image" src="" alt="">
+        <button id="final-button" type="button"></button>
+      </div>
+      <p id="final-caption"><span id="final-result"></span> <span id="final-hint"></span></p>
+    </div>
   </section>
   <!-- Menú del sobre e intro (de Eric): va por encima de la pantalla de inicio y se quita al acabar. -->
   <section id="intro" aria-label="Menú de inicio">
