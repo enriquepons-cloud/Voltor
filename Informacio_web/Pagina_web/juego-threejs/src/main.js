@@ -22,10 +22,29 @@ const title = document.querySelector('#screen-title');
 const description = document.querySelector('#screen-description');
 const hint = document.querySelector('#input-hint');
 const damageFlash = document.querySelector('#damage-flash');
+// Pantallas finales de Eric (assets/Pantalles finals): una imagen para ganar y otra para perder.
+const final = {
+  box: document.querySelector('#final'),
+  image: document.querySelector('#final-image'),
+  button: document.querySelector('#final-button'),
+  result: document.querySelector('#final-result'),
+  hint: document.querySelector('#final-hint'),
+};
+const finalScreens = {
+  won: { src: '../../assets/Pantalles%20finals/Pantalla%20has%20guanyat.jpeg', alt: '¡T\'has quedat amb el pis! Herencia del piso a nombre de la inquilina, con el círculo de «Signar».', button: 'Firmar y volver a jugar' },
+  lost: { src: '../../assets/Pantalles%20finals/Pantalla%20Game%20Over.jpeg', alt: 'Game Over: contrato de desahucio, con el círculo de «Tornar a provar».', button: 'Volver a intentarlo' },
+};
+// Precarga las dos imágenes para que salgan al momento al acabar la partida.
+for (const { src } of Object.values(finalScreens)) new Image().src = src;
 // Los elementos del HUD se buscan una sola vez, no en cada fotograma.
 const hud = Object.fromEntries(['health', 'shield', 'ammo', 'reserve', 'kill-count', 'time', 'combat-status', 'toast', 'story']
   .map((id) => [id, document.querySelector(`#${id}`)]));
 const defaultHint = 'Haz clic en Jugar para capturar el ratón.';
+// Los avisos salen en el menú y, si se está viendo, en la pantalla final.
+function setHint(text) {
+  hint.textContent = text;
+  final.hint.textContent = text;
+}
 // Las teclas que están pulsadas ahora mismo.
 const keys = new Set();
 export let game = createGame();
@@ -55,17 +74,17 @@ function reset() {
 async function begin() {
   if (requestingLock) return;
   if (!canvas.requestPointerLock) {
-    hint.textContent = 'Necesitas un navegador de ordenador que permita capturar el ratón.';
+    setHint('Necesitas un navegador de ordenador que permita capturar el ratón.');
     return;
   }
   requestingLock = true;
-  hint.textContent = defaultHint;
+  setHint(defaultHint);
   sound.unlock(); // el sonido solo se permite tras un clic o una tecla del usuario
   if (game.status === 'won' || game.status === 'lost') reset();
   try {
     await canvas.requestPointerLock();
   } catch {
-    hint.textContent = 'No se pudo capturar el ratón. Pulsa el botón para reintentarlo.';
+    setHint('No se pudo capturar el ratón. Pulsa el botón para reintentarlo.');
   } finally {
     requestingLock = false;
   }
@@ -82,6 +101,7 @@ function pause() {
 // addEventListener quiere decir: «cuando pase esto, ejecuta esta función».
 // De aquí a updateMenu() están todas las cosas a las que reacciona el juego.
 playButton.addEventListener('click', begin);
+final.button.addEventListener('click', begin);
 restartButton.addEventListener('click', () => { reset(); begin(); });
 // Ratón capturado = se juega. Ratón suelto (por ejemplo al pulsar Esc) = pausa.
 document.addEventListener('pointerlockchange', () => {
@@ -93,7 +113,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('pointerlockerror', () => {
   requestingLock = false;
-  hint.textContent = 'Permite capturar el ratón y vuelve a pulsar el botón.';
+  setHint('Permite capturar el ratón y vuelve a pulsar el botón.');
 });
 // Mover el ratón gira la cámara.
 //   yaw   = girar a izquierda y derecha
@@ -148,12 +168,17 @@ function updateMenu() {
   const playing = game.status === 'playing';
   document.body.classList.toggle('playing', playing);
   overlay.hidden = playing;
+  const ended = game.status === 'won' || game.status === 'lost';
+  overlay.classList.toggle('final', ended);
+  overlay.classList.toggle('won', game.status === 'won');
+  overlay.classList.toggle('lost', game.status === 'lost');
+  final.box.hidden = !ended;
   if (playing) return;
   keys.clear();
   restartButton.hidden = game.status !== 'paused';
   if (game.status === 'paused') {
     sound.stopAll(); // al ganar o perder, el último sonido termina solo
-    hint.textContent = defaultHint;
+    setHint(defaultHint);
     title.textContent = 'Pausa';
     description.textContent = 'Pulsa Continuar para seguir jugando.';
     playButton.textContent = 'Continuar';
@@ -162,7 +187,14 @@ function updateMenu() {
     title.textContent = game.status === 'won' ? 'Has ganado' : 'Has perdido';
     description.textContent = game.result;
     playButton.textContent = 'Volver a jugar';
-    hint.textContent = 'Pulsa el botón o Enter para reiniciar.';
+    const screen = finalScreens[game.status];
+    final.image.src = screen.src;
+    final.image.alt = screen.alt;
+    final.button.setAttribute('aria-label', screen.button);
+    final.result.textContent = game.result;
+    setHint(game.status === 'won' ? 'Haz clic en «Signar» o pulsa Enter para volver a jugar.' : 'Haz clic en «Tornar a provar» o pulsa Enter para reintentarlo.');
+    final.button.focus({ preventScroll: true });
+    return;
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
