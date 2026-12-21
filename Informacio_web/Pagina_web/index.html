@@ -15,6 +15,7 @@
     <p class="presentacion">Un juego en primera persona inspirado en los shooters clásicos.</p>
     <nav aria-label="Navegación principal">
       <a href="#historia">Historia</a>
+      <a href="#intro">Intro</a>
       <a href="#juego">Juego</a>
       <a href="#controles">Controles</a>
     </nav>
@@ -25,21 +26,28 @@
       <p>El protagonista recibe una carta de su casero con una subida de 1.000 € en el alquiler. Decide enfrentarse al propietario para intentar quedarse con su piso.</p>
       <p>Esta es la idea del proyecto. Por ahora hemos creado un prototipo sencillo con Three.js para probar el movimiento, las colisiones y los disparos.</p>
     </section>
+    <section id="intro">
+      <h2><span>02</span> Intro</h2>
+      <p>El vídeo con el que empieza el juego, al abrir el sobre del menú.</p>
+      <video class="video-intro" controls preload="metadata" poster="../assets/Menu/Sobre.png" src="../assets/Video%20Intro/Voltor_intro_video.mp4">
+        Tu navegador no puede reproducir el vídeo.
+      </video>
+    </section>
     <section id="juego">
-      <h2><span>02</span> El juego</h2>
+      <h2><span>03</span> El juego</h2>
       <div class="datos-juego" aria-label="Datos de la partida">
-        <div><strong>06</strong><span>ENEMIGOS</span></div>
+        <div><strong>04</strong><span>NIVELES</span></div>
         <div><strong>100%</strong><span>VIDA INICIAL</span></div>
         <div><strong>05</strong><span>BALAS POR CARGADOR</span></div>
       </div>
-      <p>Recorre el escenario y elimina a los seis enemigos. Cada uno necesita dos disparos. Pierdes si te quedas sin vida.</p>
+      <p>Hay cuatro niveles y en cada uno hace falta su llave para pasar al siguiente. Empiezas en tu piso y sales por la puerta de la entrada. En el sector 7, además de la llave, hay que pulsar el botón que abre la puerta. La puerta del sector 8 te lleva a la cueva del casero, y allí ganas si lo derrotas. Los objetos cambian de sitio en cada partida. Al entrar en cada nivel y al coger su llave, una frase en pantalla va contando la historia. Las bajas no hacen ganar: lo que cuenta es llegar hasta el final. Los perseguidores (rojos) aguantan tres impactos y los tiradores (azules), dos. Pierdes si te quedas sin vida.</p>
       <p>El cargador tiene 5 balas y puedes llevar 10 más de reserva: 15 en total. Recarga con R. Los disparos se ven como estelas hasta el punto de impacto.</p>
       <p>Recoge objetos al pasar por encima: los botiquines verdes curan 25 de vida (máximo 100), las balas marrones y amarillas rellenan la munición y los escudos azules dan 10 de protección (máximo 50). El escudo absorbe el daño antes que la vida.</p>
       <p><a class="boton" href="juego-threejs/">Abrir el juego</a></p>
       <p class="nota">Necesitas teclado y ratón. Para ejecutarlo en local, sigue las instrucciones del README de la carpeta juego-threejs.</p>
     </section>
     <section id="controles">
-      <h2><span>03</span> Controles</h2>
+      <h2><span>04</span> Controles</h2>
       <table>
         <thead><tr><th>Acción</th><th>Tecla</th></tr></thead>
         <tbody>

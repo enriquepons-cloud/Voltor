@@ -51,20 +51,47 @@
   <div id="damage-flash" aria-hidden="true"></div>
   <div id="combat-status" role="status"></div>
   <p id="toast" role="status"></p>
-  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="screen-title">
+  <p id="story" role="status"></p>
+  <!-- inert: no se puede usar mientras el menú del sobre esté delante (intro.js lo quita al acabar). -->
+  <section id="overlay" role="dialog" aria-modal="true" aria-labelledby="screen-title" inert>
     <div class="menu">
       <h1 id="screen-title">Voltor</h1>
-      <p id="screen-description">Elimina a los seis enemigos y evita quedarte sin vida.</p>
+      <p id="screen-description">En cada nivel busca la llave para abrir la puerta (en el sector 7, pulsa también el botón) y derrota al casero en su cueva. Los objetos cambian de sitio en cada partida.</p>
       <p class="controls">WASD: moverse · Ratón: mirar · Clic: disparar<br>R: recargar · Shift: correr · Escape: pausa</p>
-      <p>Dos impactos por enemigo. Recoge los objetos al pasar por encima: botiquín con cruz verde +25 de vida (máx. 100), caja de munición amarilla para llenar las balas, y escudo azul +10 (máx. 50).</p>
+      <p>Los perseguidores (rojos) aguantan tres impactos y los tiradores (azules), dos. Recoge los objetos al pasar por encima: botiquín con cruz verde +25 de vida (máx. 100), caja de munición amarilla para llenar las balas, y escudo azul +10 (máx. 50).</p>
       <p>Puedes llevar 15 balas en total: 5 en el cargador y 10 de reserva. Pulsa R para recargar.</p>
       <button id="play-button" disabled>Cargando...</button>
       <button id="restart-button" hidden>Reiniciar</button>
       <p id="input-hint">Haz clic en Jugar para capturar el ratón.</p>
     </div>
+    <!-- Pantallas finales (de Eric): al ganar o perder se ve su imagen en lugar del menú.
+         El botón transparente va encima del círculo dibujado («Signar» o «Tornar a provar»). -->
+    <div id="final" hidden>
+      <div class="final-marco">
+        <img id="final-image" src="" alt="">
+        <button id="final-button" type="button"></button>
+      </div>
+      <p id="final-caption"><span id="final-result"></span> <span id="final-hint"></span></p>
+    </div>
+  </section>
+  <!-- Menú del sobre e intro (de Eric): va por encima de la pantalla de inicio y se quita al acabar. -->
+  <section id="intro" aria-label="Menú de inicio">
+    <div class="intro-escena">
+      <img id="intro-still" src="../../assets/Menu/Sobre.png" alt="Voltor: un sobre cerrado con un sello de cera">
+      <video id="intro-clip" muted playsinline preload="auto" aria-hidden="true"></video>
+      <button id="intro-envelope" type="button" aria-label="Abrir el sobre y ver la intro"></button>
+      <p class="intro-ayuda">Haz clic en el sobre para empezar</p>
+    </div>
+    <video id="intro-movie" playsinline hidden></video>
+    <button id="intro-skip" type="button" hidden>Saltar intro ⏭</button>
   </section>
   <noscript>Necesitas activar JavaScript para jugar.</noscript>
   <script type="module">
+    import('./src/intro.js').catch((error) => {
+      console.error(error);
+      document.querySelector('#intro')?.remove(); // sin menú, se ve directamente la pantalla de inicio
+      document.querySelector('#overlay').inert = false;
+    });
     import('./src/main.js').catch((error) => {
       console.error(error);
       document.querySelector('#screen-title').textContent = 'No se pudo iniciar';
