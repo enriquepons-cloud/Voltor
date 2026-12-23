@@ -198,7 +198,7 @@ function updateMenu() {
   } else {
     // Partida nueva (por ejemplo, si no se pudo capturar el ratón tras reiniciar).
     title.textContent = 'Voltor';
-    description.textContent = 'En cada nivel busca la llave para abrir la puerta (en el sector 7, pulsa también el botón) y derrota al casero en su cueva. Los objetos cambian de sitio en cada partida.';
+    description.textContent = 'En cada nivel busca la llave para abrir la puerta (en el sector 7, pulsa también el botón) y pisa el botón de la cueva para luchar contra el casero. Los objetos cambian de sitio en cada partida.';
     if (!playButton.disabled) playButton.textContent = 'Jugar'; // mientras carga se lee «Cargando...»
   }
   playButton.focus({ preventScroll: true });
@@ -256,9 +256,11 @@ function frame(now) {
   updateGame(game, input, dt);
   // 4) core.js ha dejado apuntado lo que ha pasado. splice(0) lee esa lista y la vacía.
   // Maletines que acaban de lanzar los tiradores: scene.js los saca de su mano, y suena un golpe más suave.
+  const heard = new Set();
   for (const shot of game.enemyShots.splice(0)) {
     view.enemyShot(game, shot);
-    sound.play('shot', 0.5);
+    if (!heard.has(shot.id)) sound.play('shot', 0.5);
+    heard.add(shot.id);
   }
   // Sonidos de los suministros que ha recogido el jugador en este fotograma.
   for (const event of game.events.splice(0)) {

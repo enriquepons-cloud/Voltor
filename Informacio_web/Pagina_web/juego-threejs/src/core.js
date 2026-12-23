@@ -150,6 +150,7 @@ export const LEVELS = Object.freeze([
     // Entras por el hueco del este y miras hacia el oeste, donde espera el casero.
     spawn: { x: 23.4, z: 4.9 }, yaw: Math.PI / 2,
     things: [
+      { symbol: 'B', x: 19.8, z: 4.9 },
       { symbol: 'J', x: 5.5, z: 7.6 }, { symbol: 'T', x: 12.6, z: 1.4 }, { symbol: 'T', x: 12.6, z: 13.8 },
       // La munición de la cueva vuelve a salir a los 10 s: sin balas no se podría vencer al casero.
       { symbol: 'A', x: 18, z: 1.6, respawn: 10 }, { symbol: 'A', x: 18, z: 13.6, respawn: 10 }, { symbol: 'H', x: 7, z: 2 },
@@ -428,6 +429,7 @@ function makeEnemy(id, symbol, position) {
     damage: boss ? SETTINGS.bossDamage : SETTINGS.enemyDamage,
     reach: boss ? SETTINGS.bossReach : 1.3,
     attackDelay: boss ? SETTINGS.bossAttackDelay : SETTINGS.attackDelay,
+    ...(boss ? { specialTimer: 0.6, nextAttack: 'volley' } : {}),
     body: boss ? 0.7 : SETTINGS.enemyRadius,
   };
 }
@@ -478,7 +480,7 @@ function readLevel(level) {
   const place = (symbol, position, extra = {}) => {
     if (symbol === 'P') spawn = position;
     if (symbol === 'E' || symbol === 'T' || symbol === 'J') enemies.push(makeEnemy(enemies.length, symbol, position));
-    // B = botón que abre la puerta.
+    // B = botón de la puerta o del combate final.
     if (symbol === 'B') button = { ...position, pressed: false };
     // K = llave. A = munición, H = botiquín, S = escudo.
     const pickupTypes = { A: 'ammo', H: 'health', S: 'shield', K: 'key' };
@@ -568,7 +570,7 @@ export function startReload(game) {
 
 // Lo que te falta para salir, en pocas palabras: lo usan los avisos de «sin munición».
 export function objective(game) {
-  if (!game.door) return 'derrota al casero';
+  if (!game.door) return game.button?.pressed ? 'derrota al casero' : 'pisa el botón rojo para empezar el combate';
   if (!game.player.hasKey) return 'busca la llave';
   if (game.button && !game.button.pressed) return 'pulsa el botón';
   return game.door.kind === 'key' ? 'abre la puerta con la llave' : 'corre a la puerta';
@@ -592,6 +594,10 @@ export function fire(game) {
 export function hitEnemy(game, id) {
   const enemy = game.enemies.find((entry) => entry.id === id);
   if (game.status !== 'playing' || !enemy || enemy.hp <= 0) return false;
+  if (waitingForBoss(game)) {
+    announce(game, 'Pisa el botón rojo para empezar el combate');
+    return false;
+  }
   enemy.hp--;
   if (!enemy.hp) {
     game.kills++;
@@ -665,7 +671,12 @@ function pressButton(game) {
   const { button, door, player } = game;
   if (!button || button.pressed || Math.hypot(button.x - player.x, button.z - player.z) > 1.1) return;
   button.pressed = true;
-  if (door) door.open = true;
+  if (!door) {
+    emit(game, 'door');
+    tell(game, 'Derrota al casero. Esquiva los maletines y sus embestidas.', 2);
+    return;
+  }
+  door.open = true;
   emit(game, 'door');
   announce(game, player.hasKey ? 'Se ha abierto la puerta: ¡búscala!' : 'Se ha abierto la puerta, pero te falta la llave', 3);
 }
@@ -706,9 +717,12 @@ function shooterTurn(game, enemy, dt, input) {
   const movement = !moving ? 1 : input.sprint ? SETTINGS.shooterVsSprinting : SETTINGS.shooterVsWalking;
   // roll() da un número al azar entre 0 y 1. Si sale por debajo de la probabilidad, te da.
   const hit = dice.roll() < SETTINGS.shooterAccuracy * movement;
-  game.enemyShots.push({ id: enemy.id, hit });
-  // Uno malo sale torcido unos 12 grados, a un lado o al otro.
-  const angle = Math.atan2(game.player.x - enemy.x, game.player.z - enemy.z) + (hit ? 0 : (Math.random() < 0.5 ? -0.2 : 0.2));
+  const angle = Math.atan2(game.player.x - enemy.x, game.player.z - enemy.z);
+  launchBriefcase(game, enemy, angle + (hit ? 0 : (Math.random() < 0.5 ? -0.2 : 0.2)), distance, hit);
+}
+
+function launchBriefcase(game, enemy, angle, distance, hit) {
+  game.enemyShots.push({ id: enemy.id, hit, projectile: game.thrown });
   game.briefcases.push({
     id: game.thrown++, from: enemy.id, x: enemy.x, z: enemy.z, dx: Math.sin(angle), dz: Math.cos(angle),
     // aimed: puede darte. distance: hasta dónde apuntaba (scene.js lo usa para dibujar la curva). travelled: lo que lleva.
@@ -734,6 +748,47 @@ function moveBriefcases(game, dt) {
     }
     return true;
   });
+}
+
+function waitingForBoss(game) {
+  return !game.door && game.button && !game.button.pressed;
+}
+
+// Durante el aviso se fija la dirección. El jugador puede apartarse antes del golpe.
+// Devuelve true cuando el ataque sustituye al movimiento normal de este fotograma.
+function bossTurn(game, boss, dt) {
+  const dx = game.player.x - boss.x;
+  const dz = game.player.z - boss.z;
+  const distance = Math.hypot(dx, dz);
+  if (!boss.special) {
+    boss.specialTimer -= dt;
+    if (boss.specialTimer > 0 || distance < boss.reach || !lineOfSight(boss, game.player)) return false;
+    const type = boss.nextAttack;
+    boss.special = { type, angle: Math.atan2(dx, dz), distance, time: 0.85 };
+    tell(game, type === 'volley' ? '¡Tres maletines! Busca un hueco.' : '¡Embestida! Muévete a un lado.', 1.4);
+    return true;
+  }
+  const attack = boss.special;
+  attack.time -= dt;
+  if (attack.time > 0) return true;
+  if (attack.type === 'volley') {
+    for (const offset of [-0.22, 0, 0.22]) {
+      launchBriefcase(game, boss, attack.angle + offset, attack.distance, true);
+    }
+    boss.nextAttack = 'charge';
+  } else {
+    const step = 10 * dt;
+    moveBody(boss, Math.sin(attack.angle) * step, Math.cos(attack.angle) * step, SETTINGS.enemyRadius);
+    const hit = Math.hypot(game.player.x - boss.x, game.player.z - boss.z) < 1.25 && lineOfSight(boss, game.player);
+    if (!hit && attack.time > -0.8) return true;
+    if (hit) damagePlayer(game, boss.damage + 5);
+    boss.nextAttack = 'volley';
+    boss.pathTimer = 0;
+  }
+  boss.special = null;
+  boss.specialTimer = 2.2;
+  boss.cooldown = boss.attackDelay;
+  return true;
 }
 
 // ★ LA FUNCIÓN MÁS IMPORTANTE ★
@@ -778,10 +833,15 @@ export function updateGame(game, input, dt) {
   pressButton(game);
   reachDoor(game);
   if (game.status !== 'playing') return;
+  if (waitingForBoss(game)) return;
   // 5) Le toca a cada enemigo que siga vivo. Los tiradores disparan; los perseguidores andan y pegan.
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    if (enemy.type === 'boss' && bossTurn(game, enemy, dt)) {
+      if (game.status !== 'playing') break;
+      continue;
+    }
     if (enemy.type === 'shooter') {
       shooterTurn(game, enemy, dt, input);
       if (game.status !== 'playing') break;

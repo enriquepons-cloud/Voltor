@@ -442,7 +442,7 @@ test('un tirador con visión apunta un momento y lanza un maletín cada 1,5 s pa
     tick(game, 0.5); // todavía apunta
     assert.equal(game.enemyShots.length, 0);
     tick(game, 0.2); // ya lo ha lanzado, pero aún vuela
-    assert.deepEqual(game.enemyShots, [{ id: shooter.id, hit: true }]);
+    assert.deepEqual(game.enemyShots, [{ id: shooter.id, hit: true, projectile: 0 }]);
     assert.equal(game.briefcases.length, 1);
     assert.equal(game.player.health, 100);
     tick(game, 0.5);
@@ -781,6 +781,8 @@ test('la puerta del piso pide la llave y con ella lleva al sector 7', () => {
 
 test('el casero aguanta doce impactos, pega más fuerte y al caer se gana la partida', () => {
   const game = createGame(3); game.status = 'playing';
+  Object.assign(game.player, { x: game.button.x, z: game.button.z });
+  updateGame(game, {}, 0.05);
   const boss = game.enemies.find((enemy) => enemy.type === 'boss');
   assert.equal(game.door, null);
   assert.equal(boss.hp, SETTINGS.bossHealth);
@@ -890,8 +892,10 @@ test('la historia se cuenta arriba de la pantalla: al empezar cada nivel, al cog
   for (const level of [1, 2, 3]) {
     nextLevel(game);
     assert.equal(game.noticeTime, 0); // no queda el aviso «Tienes la llave» del nivel anterior
-    assert.equal(game.story, `${LEVELS[level].story} Objetivo: ${level === 3 ? 'derrota al casero' : 'busca la llave'}.`);
+    assert.equal(game.story, `${LEVELS[level].story} Objetivo: ${level === 3 ? 'pisa el botón rojo para empezar el combate' : 'busca la llave'}.`);
   }
+  Object.assign(game.player, { x: game.button.x, z: game.button.z });
+  updateGame(game, {}, 0.05);
   const boss = game.enemies.find((enemy) => enemy.type === 'boss');
   for (let i = 0; i < SETTINGS.bossHealth; i++) hitEnemy(game, boss.id);
   assert.match(game.result, /piso/);
@@ -913,4 +917,30 @@ test('un objeto no se recoge a través de una pared (caso de Codex: la llave del
     Object.assign(game.player, { x: key.x, z: key.z }); updateGame(game, {}, 0.01);
     assert.equal(game.player.hasKey, true);
   } finally { dice.spot = saved; createGame(1); }
+});
+
+test('el botón de la cueva activa la pelea y el casero alterna ráfaga y embestida', () => {
+  const game = createGame(3);
+  game.status = 'playing';
+  const boss = game.enemies[0];
+  const start = boss.x;
+  tick(game, 4);
+  assert.equal(boss.x, start);
+  assert.equal(game.thrown, 0);
+  assert.equal(hitEnemy(game, boss.id), false);
+  assert.ok(findPath(game.player, game.button).length);
+  game.enemies = [boss];
+  Object.assign(game.player, { x: game.button.x, z: game.button.z });
+  tick(game, 1);
+  assert.ok(game.button.pressed);
+  assert.equal(boss.special.type, 'volley');
+  tick(game, 0.65);
+  assert.equal(game.briefcases.length, 3);
+  assert.deepEqual(game.enemyShots.map(s => s.projectile), game.briefcases.map(b => b.id));
+  tick(game, 2.4);
+  assert.equal(boss.special.type, 'charge');
+  const before = boss.x;
+  tick(game, 1.4);
+  assert.ok(boss.x > before + 4);
+  createGame(1);
 });
