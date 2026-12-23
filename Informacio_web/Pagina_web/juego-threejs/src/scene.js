@@ -139,6 +139,51 @@ const mutantSkin = (color) => {
 };
 const isMutantSkin = (material) => [...mutantSkins.values()].includes(material);
 let mutantData;
+const enemyModels = {
+  shooter: 'Enemic/Enemic que dispara/Enemic que dispara.glb',
+  chaser: 'Enemic/Enemic que persegueix/EnemicQuePersegeuix.glb',
+};
+
+async function loadEnemy(type, height, color) {
+  if (!enemyModels[type]) return loadMutant(height, color);
+  const mesh = await loadModel(enemyModels[type], height).catch(() => null);
+  if (!mesh) return loadMutant(height, color);
+
+  // La cara pintada mira a +X en Blender. El juego apunta a +Z.
+  const model = new THREE.Group();
+  const body = new THREE.Group();
+  body.rotation.y = -Math.PI / 2;
+  // Dejar solo la cara ilustrada. El canto y la trasera son blancos.
+  mesh.traverse((part) => {
+    if (part.isMesh && !part.material.map) part.visible = false;
+  });
+  body.add(mesh);
+  model.add(body);
+
+  // Son figuras rígidas. El pivote está en los pies y el asa se mueve con el tirador.
+  const hand = new THREE.Group();
+  hand.name = 'asa';
+  hand.position.set(-0.67, 1.12, 0.21);
+  model.add(hand);
+  const mixer = new THREE.AnimationMixer(model);
+  const track = (path, times, values) => new THREE.NumberKeyframeTrack(path, times, values);
+  const action = (name, ...tracks) => mixer.clipAction(new THREE.AnimationClip(name, -1, tracks));
+  const actions = {
+    idle: action('idle', track('.rotation[z]', [0, 1, 2], [0, 0.025, 0])),
+    run: action('run', track('.position[y]', [0, 0.2, 0.4], [0, 0.09, 0])),
+    attack: action('attack', track('.position[z]', [0, 0.16, 0.6], [0, 0.18, 0])),
+    death: action('death', track('.scale[y]', [0, 0.45], [1, 0.001])),
+    throw: action('throw',
+      track('asa.position[y]', [0, THROW_LEAD, 1.1], [1.12, 1.8, 1.12]),
+      track('asa.position[z]', [0, THROW_LEAD, 1.1], [0.21, 0.6, 0.21])),
+  };
+  actions.death.setLoop(THREE.LoopOnce, 1);
+  actions.death.clampWhenFinished = true;
+  actions.throw.setLoop(THREE.LoopOnce, 1);
+  actions.idle.play();
+  return { model, mixer, actions, hand, strideSpeed: 2 };
+}
+
 function loadMutant(height, color) {
   const load = (file) => fbxLoader.loadAsync(new URL(file, mutantURL).href);
   mutantData ??= Promise.all([load(MUTANT_BASE), ...Object.values(MUTANT_CLIPS).map(load)]).then(([model, ...sources]) => {
@@ -375,7 +420,7 @@ export function createScene(canvas, game) {
       const placeModel = (model) => {
         // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
         const size = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
-        hitbox.scale.set(Math.min(size.x, 1.1 * grow) / 0.85, size.y / 1.95, Math.min(size.z, 0.8 * grow) / 0.55);
+        hitbox.scale.set(Math.min(size.x, 1.1 * grow) / 0.85, size.y / 1.95, THREE.MathUtils.clamp(size.z, 0.55, 0.8 * grow) / 0.55);
         visual.hitboxY = size.y / 2;
         modelGroup.add(model);
         sprite.visible = false;
@@ -385,9 +430,7 @@ export function createScene(canvas, game) {
         // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
         return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
       });
-      // Todos usan el malo animado (rojo los perseguidores, azul los tiradores, que lanzan en vez de llevar pistola).
-      // Si no carga, se queda el modelo quieto de siempre (y los tiradores, con su pistola).
-      const load = loadMutant(height, color).then(({ model, mixer, strideSpeed, actions, hand }) => {
+      const load = loadEnemy(enemy.type, height, color).then(({ model, mixer, strideSpeed, actions, hand }) => {
         placeModel(model);
         visual.mixer = mixer;
         visual.actions = actions;
@@ -816,9 +859,9 @@ export function createScene(canvas, game) {
 
   // Disparo de un tirador: llega hasta el jugador si acierta y pasa de largo, a un lado, si falla.
   // Un tirador acaba de lanzar: el maletín sale de su mano y deja de verse en ella un momento.
-  function showEnemyShot(state, { id }) {
+  function showEnemyShot(state, { id, projectile }) {
     const visual = level.enemies[id];
-    const item = state.briefcases.findLast((entry) => entry.from === id);
+    const item = state.briefcases.find((entry) => entry.id === projectile);
     if (!visual || !item) return;
     const hand = new THREE.Vector3(state.enemies[id].x, 1.35, state.enemies[id].z);
     if (visual.muzzle) {
@@ -856,14 +899,15 @@ export function createScene(canvas, game) {
     state.enemies.forEach((enemy, index) => {
       const visual = enemies[index];
       visual.sprite.visible = enemy.hp > 0 && visual.modelGroup.children.length === 0;
-      // Si tiene animación de morir, el cuerpo se queda en el suelo en vez de desaparecer.
-      // El malo animado sigue visible al morir (su caída empieza en este mismo fotograma); el quieto desaparece.
+      // Mantener el modelo visible hasta que termine la animación de muerte.
       visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
       enemies[index].sprite.position.set(enemy.x, visual.sprite.scale.y / 2, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
-      // El modelo 3D gira hacia el jugador en lugar de ser un sprite billboarding (muerto ya no gira).
-      // atan2 da el ángulo que hay desde el enemigo hasta ti. Por eso los enemigos siempre te miran.
-      if (enemy.hp > 0) visual.modelGroup.rotation.y = Math.atan2(state.player.x - enemy.x, state.player.z - enemy.z);
+      // Las figuras de Eric miran a la cámara incluso mientras desaparecen.
+      if (enemy.hp > 0 || enemyModels[enemy.type]) {
+        visual.modelGroup.rotation.y = Math.atan2(camera.position.x - enemy.x, camera.position.z - enemy.z);
+      }
+      if (enemy.hp <= 0 && visual.actions?.death?.paused && enemyModels[enemy.type]) visual.modelGroup.visible = false;
       visual.hitbox.position.set(enemy.x, visual.hitboxY, enemy.z);
       visual.hitbox.rotation.y = visual.modelGroup.rotation.y;
     });
@@ -941,6 +985,8 @@ export function createScene(canvas, game) {
           if (!visual.actions) return;
           const distance = Math.hypot(state.player.x - enemy.x, state.player.z - enemy.z);
           let next = enemy.hp <= 0 ? 'death' : distance < enemy.reach ? 'attack' : speed > 0.05 ? 'run' : 'idle';
+          if (enemy.hp > 0 && enemy.special?.type === 'volley') next = 'throw';
+          if (enemy.hp > 0 && enemy.special?.type === 'charge') next = enemy.special.time > 0 ? 'attack' : 'run';
           let restart = false;
           if (enemy.type === 'shooter' && enemy.hp > 0) {
             // El tirador ve al jugador si está apuntando; su disparo llega cuando acaba de apuntar y de recargar.

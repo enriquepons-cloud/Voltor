@@ -1,66 +1,321 @@
 <!doctype html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#292929">
-  <title>Voltor - Proyecto DAW</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <header>
-    <p class="etiqueta">PROYECTO DAW · THREE.JS</p>
-    <h1>Voltor</h1>
-    <p class="presentacion">Un juego en primera persona inspirado en los shooters clásicos.</p>
-    <nav aria-label="Navegación principal">
-      <a href="#historia">Historia</a>
-      <a href="#intro">Intro</a>
-      <a href="#juego">Juego</a>
-      <a href="#controles">Controles</a>
-    </nav>
-  </header>
-  <main>
-    <section id="historia">
-      <h2><span>01</span> Historia</h2>
-      <p>El protagonista recibe una carta de su casero con una subida de 1.000 € en el alquiler. Decide enfrentarse al propietario para intentar quedarse con su piso.</p>
-      <p>Esta es la idea del proyecto. Por ahora hemos creado un prototipo sencillo con Three.js para probar el movimiento, las colisiones y los disparos.</p>
-    </section>
-    <section id="intro">
-      <h2><span>02</span> Intro</h2>
-      <p>El vídeo con el que empieza el juego, al abrir el sobre del menú.</p>
-      <video class="video-intro" controls preload="metadata" poster="../assets/Menu/Sobre.png" src="../assets/Video%20Intro/Voltor_intro_video.mp4">
-        Tu navegador no puede reproducir el vídeo.
-      </video>
-    </section>
-    <section id="juego">
-      <h2><span>03</span> El juego</h2>
-      <div class="datos-juego" aria-label="Datos de la partida">
-        <div><strong>04</strong><span>NIVELES</span></div>
-        <div><strong>100%</strong><span>VIDA INICIAL</span></div>
-        <div><strong>05</strong><span>BALAS POR CARGADOR</span></div>
+<html lang="ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>voltor · El joc</title>
+    <meta
+      name="description"
+      content="Voltor, un joc en primera persona sobre la lluita per conservar el teu pis a Barcelona."
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;700&family=Bowlby+One&family=IBM+Plex+Mono:wght@500;700&family=Permanent+Marker&family=Special+Elite&display=swap"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="v" viewBox="0 0 100 100">
+        <polygon points="8,52 50,12 92,52 92,92 8,92" fill="currentColor" />
+        <circle cx="46" cy="62" r="15" fill="var(--cut,var(--bg))" />
+        <path d="M57 56 Q84 58 76 82 Q70 68 58 68Z" fill="var(--cut,var(--bg))" />
+        <circle cx="50" cy="58" r="3.5" fill="#D7263D" />
+      </symbol>
+      <symbol id="e" viewBox="0 0 60 100">
+        <rect x="8" y="46" width="44" height="54" fill="#14110F" />
+        <polygon points="22,46 38,46 30,64" fill="#F1E7D0" />
+        <polygon points="27,52 33,52 35,80 30,86 25,80" fill="#D7263D" />
+        <circle cx="28" cy="28" r="17" fill="#5B2A4A" />
+        <path d="M40 24Q60 28 50 44Q46 36 38 36Z" fill="#C9A227" />
+        <circle cx="35" cy="23" r="3" fill="#F2B705" />
+      </symbol>
+      <symbol id="n" viewBox="0 0 60 100">
+        <rect x="8" y="50" width="44" height="50" fill="#3E5C4A" />
+        <circle cx="30" cy="30" r="17" fill="#D9A87A" />
+        <path d="M13 28Q14 8 30 9Q47 8 47 28Q38 18 30 20Q20 18 13 28Z" fill="#14110F" />
+        <circle cx="24" cy="31" r="2.5" fill="#14110F" />
+        <circle cx="36" cy="31" r="2.5" fill="#14110F" />
+        <path d="M23 40Q30 46 37 40" stroke="#14110F" stroke-width="3" fill="none" />
+      </symbol>
+      <symbol id="b" viewBox="0 0 60 100">
+        <rect x="14" y="2" width="30" height="14" fill="#14110F" />
+        <rect x="8" y="14" width="42" height="5" fill="#14110F" />
+        <rect x="5" y="52" width="50" height="48" fill="#5B2A4A" />
+        <polygon points="26,52 34,52 31,66" fill="#F1E7D0" />
+        <polygon points="28,56 32,56 33,84 30,88 27,84" fill="#C9A227" />
+        <circle cx="28" cy="36" r="17" fill="#7A3D63" />
+        <path d="M40 32Q62 36 52 54Q47 44 38 44Z" fill="#C9A227" />
+        <circle cx="35" cy="30" r="3.5" fill="#F2B705" />
+      </symbol>
+      <symbol id="s" viewBox="0 0 50 50">
+        <polygon
+          points="25,3 31,18 47,19 35,30 39,46 25,37 11,46 15,30 3,19 19,18"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div id="app">
+      <div class="bgd" aria-hidden="true"><i class="bl"></i><i class="bl"></i><i class="bl"></i></div>
+      <header>
+        <div class="br d">
+          <svg width="40" height="40" aria-hidden="true"><use href="#v" /></svg>voltor
+        </div>
+        <nav class="acts" aria-label="Extres">
+          <button class="t" data-d="intro">Veure la intro</button>
+          <button class="t" id="play">Minijoc</button>
+        </nav>
+      </header>
+      <main>
+        <section class="scr on" id="s-boot" aria-label="Carregant">
+          <svg
+            width="150"
+            height="150"
+            aria-hidden="true"
+            style="animation: dp 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both"
+          >
+            <use href="#v" />
+          </svg>
+          <p class="m" id="bt">Obrint la carta…</p>
+          <div
+            class="boot"
+            role="progressbar"
+            aria-label="Càrrega"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            id="bp"
+          >
+            <i id="bf"></i>
+          </div>
+          <button class="t" id="skip">Saltar</button>
+        </section>
+
+        <section class="scr" id="s-menu">
+          <svg class="bigv" aria-hidden="true"><use href="#v" /></svg>
+          <h1 class="d logo" tabindex="-1">voltor</h1>
+          <p class="tag">L’habitatge és un dret, no un negoci.</p>
+          <div class="acts">
+            <a class="btn big" href="juego-threejs/"><span>Jugar</span></a>
+          </div>
+          <div class="acts">
+            <button class="btn alt" data-d="how"><span>Com es juga</span></button
+            ><button class="btn alt" data-d="sin"><span>Sinopsi</span></button
+            ><button class="btn alt" data-d="ctl"><span>Controls</span></button>
+          </div>
+          <div class="letter">El propietari t’ha enviat una carta. El lloguer puja 1.000 €.</div>
+        </section>
+
+        <section class="scr" id="s-modes">
+          <h2 class="d" tabindex="-1" style="font-size: clamp(34px, 6vw, 60px)">Minijoc de reflexos</h2>
+          <div class="cards">
+            <article class="card">
+              <h3 class="d">Campanya</h3>
+              <p>Quatre nivells pel pis i un combat final contra el propietari voltor.</p>
+              <button class="btn" data-m="c"><span>Començar</span></button>
+            </article>
+            <article class="card">
+              <h3 class="d">Contrarellotge</h3>
+              <p>60 segons. Tants punts com puguis abans que et desnonin.</p>
+              <button class="btn" data-m="t"><span>Començar</span></button>
+            </article>
+          </div>
+          <button class="btn alt" data-d="rank"><span>Rànquing</span></button
+          ><button class="btn alt" data-go="menu"><span>Enrere</span></button>
+        </section>
+
+        <section class="scr" id="s-game">
+          <div class="gw">
+            <aside class="hud" aria-label="Estat de la partida">
+              <div><span class="m">Punts</span><b class="d" id="sc">0</b></div>
+              <div><span class="m">Combo</span><b class="d" id="cb">×1</b></div>
+              <div><span class="m">Temps</span><b class="d" id="tt">0</b></div>
+              <div><span class="m">Nivell</span><b class="d" id="lv" style="font-size: 18px">—</b></div>
+              <div class="w2">
+                <span class="m">Objectiu</span>
+                <div
+                  class="bar"
+                  role="progressbar"
+                  aria-label="Objectiu del nivell"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  id="pbw"
+                >
+                  <i id="pb"></i>
+                </div>
+              </div>
+              <div class="w2">
+                <span class="m">Estabilitat del pis</span>
+                <div
+                  class="bar"
+                  role="progressbar"
+                  aria-label="Estabilitat del pis"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  id="hbw"
+                >
+                  <i id="hb"></i>
+                </div>
+              </div>
+              <div class="w2 acts" style="justify-content: flex-start">
+                <button class="btn alt" id="pz"><span>Pausa</span></button>
+              </div>
+            </aside>
+            <div class="board" id="bd" role="group" aria-label="Finestres del pis. Tecles 1 a 9"></div>
+          </div>
+          <div class="bn" id="bn" aria-live="polite">
+            <p class="m" id="bn1"></p>
+            <p class="d" id="bn2"></p>
+          </div>
+          <div class="ps" id="ps">
+            <h2 class="d">Pausa</h2>
+            <div class="acts">
+              <button class="btn" id="rs-"><span>Continuar</span></button
+              ><button class="btn alt" id="qt"><span>Sortir</span></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="scr" id="s-res">
+          <div class="resbox">
+            <p class="m" id="rm"></p>
+            <h2 class="d stamp" id="rt" tabindex="-1"></h2>
+            <div class="stars" id="rst" aria-label="Estrelles"></div>
+            <dl class="stats" id="rd"></dl>
+            <div class="save">
+              <label class="m" for="nm">El teu nom</label
+              ><input id="nm" maxlength="12" autocomplete="off" /><button class="btn alt" id="sv">
+                <span>Guardar</span>
+              </button>
+            </div>
+            <div class="acts">
+              <button class="btn" id="again"><span>Tornar a jugar</span></button
+              ><button class="btn alt" data-go="menu"><span>Menú</span></button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="d-intro" aria-label="Introducció">
+      <video
+        controls
+        preload="none"
+        poster="../assets/Menu/Sobre.png"
+        src="../assets/Video%20Intro/Voltor_intro_video.mp4"
+      ></video>
+      <form method="dialog">
+        <button class="btn"><span>Tancar</span></button>
+      </form>
+    </dialog>
+    <dialog id="d-how">
+      <h2 class="d">Com es juga</h2>
+      <ol>
+        <li>Busca la clau de cada nivell. Al sector 7 també has de trepitjar el botó per obrir la porta.</li>
+        <li>
+          Dispara als perseguidors i esquiva els maletins dels tiradors. Cada carregador té cinc bales i en
+          pots dur deu de reserva.
+        </li>
+        <li>Recull farmacioles, munició i escuts passant-hi per sobre.</li>
+        <li>
+          Travessa el sector 8. Trepitja el botó vermell de la cova per iniciar el combat. Esquiva les
+          càrregues i els maletins del propietari.
+        </li>
+      </ol>
+      <p class="m">Minijoc</p>
+      <p>
+        Aquest petit joc de reflexos no és el videojoc: dispara els enemics que surten per les finestres i no
+        toquis els veïns. Prova-ho:
+      </p>
+      <div class="demo">
+        <button class="hole" id="demo" aria-label="Esbirro de prova">
+          <span class="pop"
+            ><svg><use href="#e" /></svg></span
+          ><i class="sill"></i>
+        </button>
+        <p id="dm" aria-live="polite">Dispara a l’enemic quan surti.</p>
       </div>
-      <p>Hay cuatro niveles y en cada uno hace falta su llave para pasar al siguiente. Empiezas en tu piso y sales por la puerta de la entrada. En el sector 7, además de la llave, hay que pulsar el botón que abre la puerta. La puerta del sector 8 te lleva a la cueva del casero, y allí ganas si lo derrotas. Los objetos cambian de sitio en cada partida. Al entrar en cada nivel y al coger su llave, una frase en pantalla va contando la historia. Las bajas no hacen ganar: lo que cuenta es llegar hasta el final. Los perseguidores (rojos) aguantan tres impactos y los tiradores (azules), dos. Pierdes si te quedas sin vida.</p>
-      <p>El cargador tiene 5 balas y puedes llevar 10 más de reserva: 15 en total. Recarga con R. Los disparos se ven como estelas hasta el punto de impacto.</p>
-      <p>Recoge objetos al pasar por encima: los botiquines verdes curan 25 de vida (máximo 100), las balas marrones y amarillas rellenan la munición y los escudos azules dan 10 de protección (máximo 50). El escudo absorbe el daño antes que la vida.</p>
-      <p><a class="boton" href="juego-threejs/">Abrir el juego</a></p>
-      <p class="nota">Necesitas teclado y ratón. Para ejecutarlo en local, sigue las instrucciones del README de la carpeta juego-threejs.</p>
-    </section>
-    <section id="controles">
-      <h2><span>04</span> Controles</h2>
-      <table>
-        <thead><tr><th>Acción</th><th>Tecla</th></tr></thead>
-        <tbody>
-          <tr><td>Moverse</td><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td></tr>
-          <tr><td>Mirar</td><td>Ratón</td></tr>
-          <tr><td>Disparar</td><td>Clic izquierdo</td></tr>
-          <tr><td>Recargar</td><td><kbd>R</kbd></td></tr>
-          <tr><td>Correr</td><td><kbd>Shift</kbd></td></tr>
-          <tr><td>Pausar</td><td><kbd>Escape</kbd></td></tr>
-        </tbody>
-      </table>
-    </section>
-  </main>
-  <footer><p>Jalail Hazi, Quique Pons y Eric Diaz · Proyecto DAW</p></footer>
-</body>
+      <form method="dialog">
+        <button class="btn"><span>Entès</span></button>
+      </form>
+    </dialog>
+    <dialog id="d-rank">
+      <h2 class="d">Rànquing</h2>
+      <div class="rk">
+        <div>
+          <h3 class="d">Campanya</h3>
+          <ol id="rk-c"></ol>
+        </div>
+        <div>
+          <h3 class="d">Contrarellotge</h3>
+          <ol id="rk-t"></ol>
+        </div>
+      </div>
+      <p class="m" style="margin: 8px 0 16px">Guardat en aquest dispositiu</p>
+      <form method="dialog">
+        <button class="btn"><span>Tancar</span></button>
+      </form>
+    </dialog>
+    <dialog id="d-sin">
+      <h2 class="d">Sinopsi</h2>
+      <p>
+        Barcelona. Després de mesos de protestes, s’aprova una nova llei d’habitatge. Aquell mateix dia reps
+        una carta del propietari. Et puja el lloguer 1.000 €.
+      </p>
+      <p>
+        La llei té un buit legal. Si el propietari mor, el pis passa a ser de qui hi viu i en paga el lloguer.
+        Recuperes l’arma del teu avi i surts a buscar-lo.
+      </p>
+      <p>
+        Per arribar al seu amagatall hauràs de sortir del pis, travessar dos sectors vigilats i entrar a la
+        cova del voltor.
+      </p>
+      <p class="m">Projecte DAW · Jalail Hazi, Quique Pons i Eric Díaz</p>
+      <form method="dialog">
+        <button class="btn"><span>Tancar</span></button>
+      </form>
+    </dialog>
+    <dialog id="d-ctl">
+      <h2 class="d">Controls</h2>
+      <h3 class="d">Minijoc</h3>
+      <div class="kr">
+        <span><kbd>Clic</kbd><kbd>Toc</kbd><kbd>1–9</kbd></span
+        ><span>Disparar a la finestra</span>
+      </div>
+      <div class="kr">
+        <span><kbd>Esc</kbd></span
+        ><span>Pausa</span>
+      </div>
+      <h3 class="d">El videojoc (PC)</h3>
+      <div class="kr">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span
+        ><span>Moure’s</span>
+      </div>
+      <div class="kr">
+        <span><kbd>Ratolí</kbd></span
+        ><span>Mirar i apuntar</span>
+      </div>
+      <div class="kr">
+        <span><kbd>Maj</kbd></span
+        ><span>Córrer</span>
+      </div>
+      <div class="kr">
+        <span><kbd>Clic esq.</kbd></span
+        ><span>Disparar</span>
+      </div>
+      <div class="kr">
+        <span><kbd>R</kbd></span
+        ><span>Recarregar</span>
+      </div>
+      <p class="m" style="margin: 12px 0 16px">Prem Esc per fer una pausa.</p>
+      <form method="dialog">
+        <button class="btn"><span>Tancar</span></button>
+      </form>
+    </dialog>
+    <div id="ts" role="status" aria-live="polite"></div>
+
+    <script src="menu.js"></script>
+  </body>
 </html>

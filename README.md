@@ -17,6 +17,6 @@ npm ci
 npm start
 ```
 
-Abre http://127.0.0.1:5173/Pagina_web/ y pulsa «Abrir el juego». El mismo servidor de Node sirve la página, el juego y las carpetas `assets` (modelos y audios). Usa Chrome de escritorio con teclado y ratón. Ctrl+C detiene el servidor.
+Abre http://127.0.0.1:5173/Pagina_web/ y pulsa «Jugar». El mismo servidor de Node sirve la página, el juego y las carpetas `assets` (modelos y audios). Usa Firefox de escritorio con teclado y ratón. Ctrl+C detiene el servidor.
 
 El juego también se abre directamente en http://127.0.0.1:5173.

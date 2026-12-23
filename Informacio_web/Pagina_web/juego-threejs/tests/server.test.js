@@ -26,6 +26,11 @@ test('el servidor sirve el juego, los modelos y la página principal, y bloquea 
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /^text\/html/);
     assert.equal((await get('/src/main.js')).headers.get('content-type').split(';')[0], 'text/javascript');
+    for (const file of ['Enemic que dispara/Enemic que dispara.glb', 'Enemic que persegueix/EnemicQuePersegeuix.glb']) {
+      const enemy = await get('/assets/Modelos%203D/Enemic/' + encodeURI(file));
+      assert.equal(enemy.status, 200);
+      assert.equal(Buffer.from(await enemy.arrayBuffer()).toString('ascii', 0, 4), 'glTF');
+    }
     const model = await get('/assets/Modelos%203D/Malvats/malvat.glb');
     assert.equal(model.status, 200);
     assert.equal(model.headers.get('content-type'), 'model/gltf-binary');
