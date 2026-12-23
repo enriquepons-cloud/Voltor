@@ -184,6 +184,11 @@ export const SETTINGS = Object.freeze({
   // Perseguidores: más rápidos, pegan más fuerte y aguantan tres impactos (los tiradores, dos).
   enemySpeed: 2.4, enemyDamage: 15, attackDelay: 0.8, chaserHealth: 3, shooterHealth: 2,
   enemyRadius: 0.32,
+  // El perseguidor avisa antes de pegar: echa el cuerpo atrás `chaserWindup` segundos. Si te apartas a tiempo, falla.
+  // Con un solo punto de vida se enfada y corre más: su velocidad se multiplica por `rageSpeed`.
+  chaserWindup: 0.3, rageSpeed: 1.4,
+  // Al recibir un disparo, perseguidores y tiradores se quedan aturdidos este rato. El casero no se inmuta.
+  staggerSeconds: 0.18,
   // El casero: grande, lento, pega fuerte pero despacio, llega más lejos y aguanta doce impactos.
   bossHealth: 12, bossSpeed: 2.1, bossDamage: 20, bossReach: 1.9, bossAttackDelay: 1.3,
   // Tiradores: no se mueven; te lanzan un maletín si te ven, con un retraso al verte.
@@ -425,6 +430,7 @@ function makeEnemy(id, symbol, position) {
   const boss = kind === 'boss';
   return {
     id, type: kind, ...position, hp, cooldown: 0.8, aim: 0, path: [], pathTimer: 0,
+    windup: 0, hurt: 0, enraged: false,
     speed: boss ? SETTINGS.bossSpeed : SETTINGS.enemySpeed,
     damage: boss ? SETTINGS.bossDamage : SETTINGS.enemyDamage,
     reach: boss ? SETTINGS.bossReach : 1.3,
@@ -599,6 +605,11 @@ export function hitEnemy(game, id) {
     return false;
   }
   enemy.hp--;
+  // El impacto le corta lo que estuviera haciendo: el golpe del perseguidor o la puntería del tirador.
+  enemy.hurt = SETTINGS.staggerSeconds;
+  enemy.windup = 0;
+  enemy.aim = 0;
+  enemy.enraged = enemy.type === 'chaser' && enemy.hp === 1;
   if (!enemy.hp) {
     game.kills++;
     announce(game, `Enemigo eliminado: ${game.kills} de ${game.enemies.length}`);
@@ -699,6 +710,23 @@ function reachDoor(game) {
   door.open = true;
   emit(game, 'door');
   nextLevel(game);
+}
+
+// El golpe de un perseguidor: primero avisa (windup) y, cuando se acaba el aviso, pega si sigues a su alcance.
+// Devuelve true mientras avisa: entonces no anda.
+function chaserAttack(game, enemy, dt, distance, sees) {
+  if (enemy.windup > 0) {
+    // Restar decimales deja restos minúsculos: por debajo de una millonésima ya cuenta como cero.
+    enemy.windup = enemy.windup - dt < 1e-6 ? 0 : enemy.windup - dt;
+    if (enemy.windup > 0) return true;
+    // Desde que empieza un aviso hasta que empieza el siguiente pasan `attackDelay` segundos.
+    enemy.cooldown = enemy.attackDelay - SETTINGS.chaserWindup;
+    if (distance < enemy.reach && sees) damagePlayer(game, enemy.damage);
+    return true;
+  }
+  if (distance >= enemy.reach || enemy.cooldown > 1e-6 || !sees) return false;
+  enemy.windup = SETTINGS.chaserWindup;
+  return true;
 }
 
 // Un tirador espera quieto. Si ve al jugador, apunta un momento y lanza un maletín cada `shooterDelay` segundos.
@@ -838,6 +866,11 @@ export function updateGame(game, input, dt) {
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+    // Aturdido por un disparo: pierde el turno (el casero, no: en él solo se ve el destello).
+    if (enemy.hurt > 0) {
+      enemy.hurt = Math.max(0, enemy.hurt - dt);
+      if (enemy.type !== 'boss') continue;
+    }
     if (enemy.type === 'boss' && bossTurn(game, enemy, dt)) {
       if (game.status !== 'playing') break;
       continue;
@@ -847,11 +880,15 @@ export function updateGame(game, input, dt) {
       if (game.status !== 'playing') break;
       continue;
     }
-    // De aquí al final del bucle, solo llegan los perseguidores.
+    // De aquí al final del bucle, solo llegan los perseguidores y el casero.
     enemy.pathTimer -= dt;
     const distance = Math.hypot(game.player.x - enemy.x, game.player.z - enemy.z);
     // Si está a punto de pegarte pero hay una pared en medio (los tabiques del piso son finos), sigue andando.
     const sees = lineOfSight(enemy, game.player);
+    if (enemy.type === 'chaser' && chaserAttack(game, enemy, dt, distance, sees)) {
+      if (game.status !== 'playing') break;
+      continue;
+    }
     if (distance > enemy.reach - 0.25 || !sees) {
       // Calcular el camino cuesta, así que solo se recalcula cada 0.6 segundos.
       if (enemy.pathTimer <= 0) {
@@ -873,12 +910,12 @@ export function updateGame(game, input, dt) {
         const dx = target.x - enemy.x;
         const dz = target.z - enemy.z;
         const norm = Math.hypot(dx, dz) || 1;
-        const step = Math.min(norm, enemy.speed * dt);
+        const step = Math.min(norm, enemy.speed * (enemy.enraged ? SETTINGS.rageSpeed : 1) * dt);
         moveBody(enemy, dx / norm * step, dz / norm * step, SETTINGS.enemyRadius);
       }
     }
-    // Te pega si está cerca, te ve y ya ha pasado la espera desde su último golpe.
-    if (distance < enemy.reach && enemy.cooldown <= 0 && sees) {
+    // El casero pega sin avisar si estás cerca, te ve y ya ha pasado la espera desde su último golpe.
+    if (enemy.type === 'boss' && distance < enemy.reach && enemy.cooldown <= 0 && sees) {
       damagePlayer(game, enemy.damage);
       enemy.cooldown = enemy.attackDelay;
       if (game.status !== 'playing') break;

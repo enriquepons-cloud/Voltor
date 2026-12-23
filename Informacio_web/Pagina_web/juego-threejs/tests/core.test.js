@@ -267,13 +267,68 @@ test('un enemigo pegado al jugador ataca con su cadencia: 15 de daño cada 0,8 s
   Object.assign(game.player, center(4, 13));
   Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
   const damage = SETTINGS.enemyDamage;
+  // Primero avisa y después pega; el ritmo entre golpes no cambia.
   updateGame(game, {}, 0.05);
+  assert.ok(enemy.windup > 0);
+  assert.equal(game.player.health, 100);
+  tick(game, SETTINGS.chaserWindup);
   assert.equal(damage, 15);
   assert.equal(game.player.health, 100 - damage);
   tick(game, SETTINGS.attackDelay - 0.1);
   assert.equal(game.player.health, 100 - damage);
   tick(game, 0.1);
   assert.equal(game.player.health, 100 - 2 * damage);
+});
+
+test('si te apartas durante el aviso, el perseguidor falla', () => {
+  const game = activeGame();
+  const enemy = chaserOf(game);
+  game.enemies = [enemy];
+  Object.assign(game.player, center(4, 13));
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
+  updateGame(game, {}, 0.05);
+  assert.ok(enemy.windup > 0);
+  tick(game, SETTINGS.chaserWindup, { backward: true });
+  assert.equal(enemy.windup, 0);
+  assert.equal(game.player.health, 100);
+});
+
+test('un disparo aturde un momento: corta el golpe del perseguidor y la puntería del tirador', () => {
+  const game = activeGame();
+  const enemy = chaserOf(game);
+  const shooter = shooterOf(game);
+  Object.assign(game.player, center(4, 13));
+  Object.assign(enemy, { x: game.player.x, z: game.player.z - 1, cooldown: 0 });
+  game.enemies = [enemy];
+  updateGame(game, {}, 0.05);
+  hitEnemy(game, enemy.id);
+  assert.equal(enemy.windup, 0);
+  tick(game, SETTINGS.staggerSeconds);
+  assert.equal(game.player.health, 100);
+  tick(game, SETTINGS.chaserWindup + 0.1);
+  assert.equal(game.player.health, 100 - SETTINGS.enemyDamage);
+  game.enemies = [shooter];
+  shooter.aim = 0.5;
+  hitEnemy(game, shooter.id);
+  assert.equal(shooter.aim, 0);
+});
+
+test('el perseguidor se enfada con un punto de vida y corre más, pero menos que el jugador', () => {
+  const travelled = (hits) => {
+    const game = activeGame();
+    const enemy = chaserOf(game);
+    game.enemies = [enemy];
+    Object.assign(game.player, center(4, 13));
+    Object.assign(enemy, center(4, 9));
+    for (let i = 0; i < hits; i++) hitEnemy(game, enemy.id);
+    enemy.hurt = 0;
+    const from = { x: enemy.x, z: enemy.z };
+    tick(game, 1);
+    assert.equal(enemy.enraged, hits === 2);
+    return Math.hypot(enemy.x - from.x, enemy.z - from.z);
+  };
+  assert.ok(travelled(2) > travelled(1) * 1.3);
+  assert.ok(SETTINGS.enemySpeed * SETTINGS.rageSpeed < SETTINGS.speed);
 });
 
 test('sin balas, el aviso depende de si queda reserva o hay que buscar una caja', () => {

@@ -131,6 +131,7 @@ const MUTANT_CLIPS = {
 // para que quepa entre disparo y disparo, y empieza antes del disparo para soltar justo a tiempo.
 const THROW_SPEED = 2;
 const THROW_LEAD = 1.63 / THROW_SPEED;
+const WINDUP = SETTINGS.chaserWindup;
 // Cada tipo de enemigo tiene su color, con el mismo acabado que los modelos GLB.
 const mutantSkins = new Map();
 const mutantSkin = (color) => {
@@ -153,9 +154,16 @@ async function loadEnemy(type, height, color) {
   const model = new THREE.Group();
   const body = new THREE.Group();
   body.rotation.y = -Math.PI / 2;
+  const skins = [];
   // Dejar solo la cara ilustrada. El canto y la trasera son blancos.
   mesh.traverse((part) => {
-    if (part.isMesh && !part.material.map) part.visible = false;
+    if (!part.isMesh) return;
+    if (!part.material.map) { part.visible = false; return; }
+    // Material propio para cada enemigo: así el destello del impacto solo se ve en el que lo recibe.
+    part.material = part.material.clone();
+    part.material.emissive.set(0xff2010);
+    part.material.emissiveIntensity = 0;
+    skins.push(part.material);
   });
   body.add(mesh);
   model.add(body);
@@ -170,18 +178,30 @@ async function loadEnemy(type, height, color) {
   const action = (name, ...tracks) => mixer.clipAction(new THREE.AnimationClip(name, -1, tracks));
   const actions = {
     idle: action('idle', track('.rotation[z]', [0, 1, 2], [0, 0.025, 0])),
-    run: action('run', track('.position[y]', [0, 0.2, 0.4], [0, 0.09, 0])),
-    attack: action('attack', track('.position[z]', [0, 0.16, 0.6], [0, 0.18, 0])),
-    death: action('death', track('.scale[y]', [0, 0.45], [1, 0.001])),
+    // Anda a zancadas: un salto por pie, balanceándose a los lados y con el cuerpo echado hacia delante.
+    run: action('run',
+      track('.position[y]', [0, 0.15, 0.3, 0.45, 0.6], [0, 0.08, 0, 0.08, 0]),
+      track('.rotation[z]', [0, 0.15, 0.45, 0.6], [0, 0.09, -0.09, 0]),
+      track('.rotation[x]', [0, 0.6], [0.1, 0.1])),
+    // Coge impulso hacia atrás mientras dura el aviso (chaserWindup) y embiste justo cuando core.js da el golpe.
+    attack: action('attack',
+      track('.position[z]', [0, WINDUP - 0.05, WINDUP + 0.05, WINDUP + 0.35], [0, -0.2, 0.05, 0]),
+      track('.rotation[x]', [0, WINDUP - 0.05, WINDUP + 0.05, WINDUP + 0.35], [0, -0.3, 0.08, 0])),
+    // Cae de espaldas, rebota un poco y se hunde en el suelo.
+    death: action('death',
+      track('.rotation[x]', [0, 0.45, 0.55, 0.65, 2], [0, -1.5, -1.38, -1.5, -1.5]),
+      track('.position[y]', [0, 0.45, 1.4, 2], [0, 0.06, 0.06, -0.3])),
     throw: action('throw',
+      track('.rotation[x]', [0, THROW_LEAD - 0.12, THROW_LEAD, 1.1], [0, -0.2, 0.16, 0]),
       track('asa.position[y]', [0, THROW_LEAD, 1.1], [1.12, 1.8, 1.12]),
       track('asa.position[z]', [0, THROW_LEAD, 1.1], [0.21, 0.6, 0.21])),
   };
   actions.death.setLoop(THREE.LoopOnce, 1);
   actions.death.clampWhenFinished = true;
+  actions.attack.setLoop(THREE.LoopOnce, 1);
   actions.throw.setLoop(THREE.LoopOnce, 1);
   actions.idle.play();
-  return { model, mixer, actions, hand, strideSpeed: 2 };
+  return { model, mixer, actions, hand, skins, strideSpeed: 2 };
 }
 
 function loadMutant(height, color) {
@@ -412,10 +432,14 @@ export function createScene(canvas, game) {
       const modelGroup = new THREE.Group();
       modelGroup.name = `enemigo:${enemy.id}`;
       levelGroup.add(modelGroup);
+      // Sombra redonda bajo los pies: sin ella las figuras parecen flotar.
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45 * grow, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      levelGroup.add(shadow);
       const hitbox = box(levelGroup, 0.85, 1.95, 0.55, enemy.x, 1.08, enemy.z, darkMaterial);
       hitbox.visible = false;
       hitbox.userData.enemyId = enemy.id;
-      const visual = { sprite, modelGroup, hitbox, hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
+      const visual = { sprite, modelGroup, hitbox, shadow, skins: [], hitboxY: 1.08, muzzle: null, mixer: null, actions: null, current: 'idle', strideSpeed: 1, lastX: enemy.x, lastZ: enemy.z };
       // Cuando llega el modelo: se ajusta la caja invisible a su tamaño, se añade y se quita el dibujo plano.
       const placeModel = (model) => {
         // Caja de disparo ajustada al cuerpo (no a los brazos extendidos de la pose base).
@@ -430,8 +454,9 @@ export function createScene(canvas, game) {
         // Los tiradores llevan pistola; si ella falla, el enemigo se ve igualmente.
         return enemy.type === 'shooter' ? addEnemyGun(visual).then(() => true) : true;
       });
-      const load = loadEnemy(enemy.type, height, color).then(({ model, mixer, strideSpeed, actions, hand }) => {
+      const load = loadEnemy(enemy.type, height, color).then(({ model, mixer, strideSpeed, actions, hand, skins = [] }) => {
         placeModel(model);
+        visual.skins = skins;
         visual.mixer = mixer;
         visual.actions = actions;
         visual.strideSpeed = strideSpeed;
@@ -903,7 +928,14 @@ export function createScene(canvas, game) {
       visual.modelGroup.visible = (enemy.hp > 0 || Boolean(visual.actions)) && visual.modelGroup.children.length > 0;
       enemies[index].sprite.position.set(enemy.x, visual.sprite.scale.y / 2, enemy.z);
       visual.modelGroup.position.set(enemy.x, 0, enemy.z);
-      // Las figuras de Eric miran a la cámara incluso mientras desaparecen.
+      visual.shadow.visible = enemy.hp > 0;
+      visual.shadow.position.set(enemy.x, 0.02, enemy.z);
+      // Destello rojo al recibir un disparo; el perseguidor enfadado se queda un poco encendido.
+      // En el que cae se apaga en tres décimas.
+      const fading = Math.max(0, 1 - (visual.actions?.death?.time || 0) / 0.3);
+      const glow = enemy.hp <= 0 ? 0.45 * fading : enemy.hurt > 0 ? 0.45 : enemy.enraged ? 0.12 : 0;
+      for (const skin of visual.skins) skin.emissiveIntensity = glow;
+      // Las figuras de Eric miran a la cámara incluso mientras caen: así nunca se les ve el canto.
       if (enemy.hp > 0 || enemyModels[enemy.type]) {
         visual.modelGroup.rotation.y = Math.atan2(camera.position.x - enemy.x, camera.position.z - enemy.z);
       }
@@ -984,10 +1016,17 @@ export function createScene(canvas, game) {
           visual.lastX = enemy.x; visual.lastZ = enemy.z;
           if (!visual.actions) return;
           const distance = Math.hypot(state.player.x - enemy.x, state.player.z - enemy.z);
-          let next = enemy.hp <= 0 ? 'death' : distance < enemy.reach ? 'attack' : speed > 0.05 ? 'run' : 'idle';
+          let next = enemy.hp <= 0 ? 'death' : enemy.type === 'boss' && distance < enemy.reach ? 'attack' : speed > 0.05 ? 'run' : 'idle';
           if (enemy.hp > 0 && enemy.special?.type === 'volley') next = 'throw';
           if (enemy.hp > 0 && enemy.special?.type === 'charge') next = enemy.special.time > 0 ? 'attack' : 'run';
           let restart = false;
+          // El perseguidor empieza el golpe con el aviso y lo termina aunque ya te hayas apartado.
+          if (enemy.type === 'chaser' && enemy.hp > 0) {
+            restart = enemy.windup > 0 && !visual.windingUp;
+            visual.windingUp = enemy.windup > 0;
+            const striking = visual.current === 'attack' && enemy.cooldown > 0.1 && enemy.hurt === 0;
+            if (enemy.windup > 0 || striking) next = 'attack';
+          }
           if (enemy.type === 'shooter' && enemy.hp > 0) {
             // El tirador ve al jugador si está apuntando; su disparo llega cuando acaba de apuntar y de recargar.
             const toShot = enemy.aim > 0 ? Math.max(SETTINGS.shooterAim - enemy.aim, enemy.cooldown) : Infinity;
