@@ -67,7 +67,7 @@ Para ver también la página principal no hace falta nada más: el mismo servido
 - `tests/`: pruebas de funcionamiento.
 - `tools/escenaris.mjs`: saca las paredes de los escenarios de Eric y las guarda en `src/escenaris.js`.
 
-El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. La pistola del equipo se muestra junto a las manos: se usa `Pistola/pistolaAColor.glb`, la versión pintada de `Pistola/Pistola.glb` (exportada de `Armes/pistola.blend1`, que se conserva). Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
+El cuerpo del jugador usa cajas 3D. Se muestran dos manos con dedos, pulgares y mangas, hechas también con cajas y dibujadas en una escena aparte para evitar que las paredes las tapen. El jugador y los tiradores de respaldo usan el modelo pintado `Pistola/pistolaAColor.glb`. Las estelas de los disparos salen del cañón; el daño y la puntería siguen la mira central.
 
 Al abrir el juego aparece el menú del sobre de Eric (`assets/Menu`): se abre al pasar el ratón y se cierra al quitarlo. Al hacer clic empieza el vídeo de la intro (`assets/Video Intro/Voltor_intro_video.mp4`), que se puede saltar con «Saltar intro» o con Escape; después queda la pantalla de inicio con el botón Jugar. Lo hace `src/intro.js`. El servidor manda los vídeos a trozos (cabecera `Range`), así se empiezan a ver sin descargarlos enteros.
 
@@ -115,7 +115,7 @@ El escenario incluye los modelos del equipo: armarios (`Armari`), sofás y sillo
 - Los libros son decoración baja: no bloquean ni el paso ni los disparos.
 - Si un modelo no carga, se ve una caja del tamaño del mueble y la colisión es la misma.
 - Las dos mesas llevan un objeto encima (`display` en `PLACEMENTS`): un libro y la maqueta del piso (`Pis`). Son solo decoración: no bloquean el paso ni los disparos.
-- El juego carga `SofaSimplificat.glb`: es `SofaColoreado.glb` de Enrique simplificado en Blender (modificador Decimate al 20 %). Pasa de 14,5 MB y 211.000 triángulos a 1,8 MB y 42.000, y se ve casi igual. El original se queda en la carpeta, igual que los dos sin pintar (`Sofa.glb` y `sillon.glb`).
+- El juego carga `SofaSimplificat.glb`, una versión del sofá de Enrique reducida en Blender al 20 % de los triángulos originales. Ocupa 1,8 MB y tiene unos 42.000 triángulos.
 - El sillón (`sillonColoreado.glb`) es negro y se perdía contra el suelo oscuro, así que el juego pinta el asiento de marrón muy oscuro. La pata sigue negra.
 
 ## Pruebas

@@ -667,7 +667,7 @@ test('desde el muro de al lado del hueco no se cruza la puerta (en los dos secto
     game.enemies = []; game.player.hasKey = true;
     if (game.button) game.button.pressed = game.door.open = true;
     const { door } = game;
-    // Pegado al muro pero 0,8 m a un lado del centro del hueco (el caso que encontró Codex).
+    // Pegado al muro pero 0,8 m a un lado del centro del hueco.
     const front = TILE / 2 + SETTINGS.radius + 0.05;
     Object.assign(game.player, { x: door.x + door.nx * front + door.nz * 0.8, z: door.z + door.nz * front - door.nx * 0.8 });
     updateGame(game, {}, 0.05);
@@ -807,7 +807,7 @@ test('las estalagmitas de la cueva bloquean el paso y el hueco de la entrada no 
 });
 
 test('en el piso, cada perseguidor llega a pegar al jugador aunque esté junto a un objeto (no se atasca)', () => {
-  // (6.5, 5.27): al otro lado de un tabique fino, a menos de un metro del perseguidor (caso de Codex).
+  // (6.5, 5.27): al otro lado de un tabique fino, a menos de un metro del perseguidor.
   for (const [x, z] of [[6.1, 0.9], [8.35, 9], [5.76, 4.25], [2.35, 3.1], [5.76, 11.6], [6.5, 5.27]]) {
     for (const id of createGame(0).enemies.filter((enemy) => enemy.type === 'chaser').map((enemy) => enemy.id)) {
       const game = createGame(0); game.status = 'playing';
@@ -867,7 +867,7 @@ test('cada nivel con puerta tiene exactamente una llave', () => {
   createGame(1);
 });
 
-test('ningún objeto cae encima de un mueble, tampoco de los libros del suelo (casos de Codex: 0,71 y 0,745)', () => {
+test('ningún objeto cae encima de un mueble, tampoco de los libros del suelo (valores de prueba 0,71 y 0,745)', () => {
   const saved = dice.spot;
   try {
     for (const level of [0, 1, 2, 3]) {
@@ -902,7 +902,7 @@ test('la historia se cuenta arriba de la pantalla: al empezar cada nivel, al cog
   createGame(1);
 });
 
-test('un objeto no se recoge a través de una pared (caso de Codex: la llave del piso con 0,01)', () => {
+test('un objeto no se recoge a través de una pared (llave del piso con 0,01)', () => {
   const saved = dice.spot;
   try {
     dice.spot = () => 0.01;

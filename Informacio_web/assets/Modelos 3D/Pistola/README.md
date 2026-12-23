@@ -1,7 +1,11 @@
 # Pistola del equipo
 
-`Pistola.glb` se ha exportado con Blender 5.3.0 a partir de `../pistola.blend1`, añadido por Enrique Pons en el commit `9f80338` (Pistola 3D). El archivo original se conserva sin cambios.
+El juego carga `pistolaAColor.glb`. La escala, la orientación y el ajuste de los materiales se configuran en `juego-threejs/src/scene.js`.
 
-La exportación incluye las tres mallas visibles, sus materiales y los modificadores aplicados. Usa formato GLB, eje vertical Y y no incluye cámaras, luces ni animaciones. La escala, la orientación en primera persona y el ajuste de los materiales a las luces del juego se hacen en `juego-threejs/src/scene.js`.
+Para actualizar el modelo, exporta desde Blender las mallas visibles con los modificadores aplicados, en formato glTF binario (GLB), con el eje Y vertical y sin cámaras ni luces. Conserva el nombre del archivo.
 
-Para actualizarlo desde Blender: abre el original, selecciona las mallas de la pistola y usa Archivo → Exportar → glTF 2.0, formato GLB, solo objetos seleccionados y aplicar modificadores. Guarda como `Pistola.glb` en esta carpeta.
+El original de Enrique Pons sigue disponible en el historial de Git. Para recuperarlo desde la raíz del repositorio, ejecuta:
+
+```sh
+git show '57a3532:Informacio_web/assets/Modelos 3D/Armes/pistola.blend1' > pistola-original.blend
+```
