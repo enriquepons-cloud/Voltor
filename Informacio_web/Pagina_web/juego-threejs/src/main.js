@@ -59,6 +59,9 @@ let requestingLock = false;
 let contextLost = false;
 // Vida + escudo en el fotograma anterior. Si ahora es menos, es que te han dado.
 let lastVitals = 0;
+// Al ganar, segundos que se espera antes de la pantalla final para ver caer al casero.
+const WIN_DELAY = 3.5;
+let wonTime = 0;
 
 // Partida nueva desde cero.
 function reset() {
@@ -164,6 +167,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
 // Enseña o esconde el menú y le pone los textos que tocan: inicio, pausa, victoria o derrota.
 function updateMenu() {
   if (game.status === lastStatus) return;
+  if (game.status === 'won' && lastStatus === 'playing' && wonTime < WIN_DELAY) return;
   lastStatus = game.status;
   const playing = game.status === 'playing';
   document.body.classList.toggle('playing', playing);
@@ -273,6 +277,7 @@ function frame(now) {
   // Solo se congela en pausa: al terminar, scene.js deja acabar lo que está en el aire.
   view.render(game, game.status === 'paused' ? 0 : dt);
   updateHUD();
+  wonTime = game.status === 'won' ? wonTime + dt : 0;
   updateMenu();
   // 6) Le pedimos al navegador que vuelva a llamar a frame(). Esto es lo que lo convierte en un bucle.
   requestAnimationFrame(frame);
